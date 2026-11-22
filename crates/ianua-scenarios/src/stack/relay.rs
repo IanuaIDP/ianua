@@ -162,13 +162,20 @@ async fn hold_unanswered(
 
 /// Carries `client` to `target` until either end closes or the line is
 /// cut or held.
+///
+/// The line is looked at before any byte is carried, so nothing written
+/// after a cut gets through: a crash cuts the parts one after another,
+/// and the dying platform's answer to losing the first, such as a job
+/// settled as failed once its mail connection dropped, must not reach
+/// the database a crashed process could no longer write to.
 async fn relay(mut client: TcpStream, target: SocketAddr, mut line: watch::Receiver<Line>) {
     let Ok(mut part) = TcpStream::connect(target).await else {
         return;
     };
     tokio::select! {
-        _ = copy_bidirectional(&mut client, &mut part) => {}
+        biased;
         () = cut_off(&mut line) => {}
+        _ = copy_bidirectional(&mut client, &mut part) => {}
     }
 }
 
