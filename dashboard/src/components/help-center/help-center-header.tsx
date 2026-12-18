@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import logoWithoutName from '@/assets/logo-without-name.svg';
 import { HelpCenterSidebar } from '@/components/help-center/help-center-sidebar';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
+import { ACCOUNT_LINKS_SHOWN, DEMO_BOOKING_SHOWN, PUBLIC_ACTIONS_SHOWN } from '@/constants/landing';
 import {
   getDefaultHelpArticleRef,
   getHelpArticleBySlugPath,
@@ -107,24 +108,28 @@ export function HelpCenterHeader() {
 
           <div className="flex shrink-0 items-center gap-2">
             <LanguageSwitcher className="h-8" />
-            <Link
-              href="/login"
-              className="hidden h-8 items-center gap-2 rounded-md px-3 text-sm font-medium text-white transition-colors duration-200 hover:text-primary lg:flex"
-            >
-              <span className="material-symbols-rounded" aria-hidden="true">
-                login
-              </span>
-              {t('signIn')}
-            </Link>
-            <Link
-              href="#"
-              className="hidden h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg lg:flex"
-            >
-              {t('bookDemo')}
-              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
+            {ACCOUNT_LINKS_SHOWN ? (
+              <Link
+                href="/login"
+                className="hidden h-8 items-center gap-2 rounded-md px-3 text-sm font-medium text-white transition-colors duration-200 hover:text-primary lg:flex"
+              >
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  login
+                </span>
+                {t('signIn')}
+              </Link>
+            ) : null}
+            {DEMO_BOOKING_SHOWN ? (
+              <Link
+                href="#"
+                className="hidden h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg lg:flex"
+              >
+                {t('bookDemo')}
+                <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            ) : null}
             <button
               type="button"
               className="flex size-8 items-center justify-center rounded-md text-white/80 transition-colors duration-200 lg:hidden"
@@ -148,28 +153,34 @@ export function HelpCenterHeader() {
         >
           <HelpCenterSidebar variant="mobile" onNavigate={() => setIsMenuOpen(false)} />
 
-          <div className="grid gap-3 border-t border-borderGray p-4">
-            <Link
-              href="/login"
-              onClick={() => setIsMenuOpen(false)}
-              className="flex h-9 items-center justify-center gap-2 rounded-md border border-borderGray text-sm font-medium text-white transition-colors duration-200 hover:text-primary"
-            >
-              <span className="material-symbols-rounded" aria-hidden="true">
-                login
-              </span>
-              {t('signIn')}
-            </Link>
-            <Link
-              href="#"
-              onClick={() => setIsMenuOpen(false)}
-              className="inline-flex h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
-            >
-              {t('bookDemo')}
-              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
-          </div>
+          {PUBLIC_ACTIONS_SHOWN ? (
+            <div className="grid gap-3 border-t border-borderGray p-4">
+              {ACCOUNT_LINKS_SHOWN ? (
+                <Link
+                  href="/login"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex h-9 items-center justify-center gap-2 rounded-md border border-borderGray text-sm font-medium text-white transition-colors duration-200 hover:text-primary"
+                >
+                  <span className="material-symbols-rounded" aria-hidden="true">
+                    login
+                  </span>
+                  {t('signIn')}
+                </Link>
+              ) : null}
+              {DEMO_BOOKING_SHOWN ? (
+                <Link
+                  href="#"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
+                >
+                  {t('bookDemo')}
+                  <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>

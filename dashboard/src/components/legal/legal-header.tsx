@@ -8,7 +8,14 @@ import { useLocale, useTranslations } from 'next-intl';
 
 import logo from '@/assets/logo.svg';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
-import { LEGAL_NAV_ITEMS, type LegalHeaderLinkId } from '@/constants/landing';
+import { PrimaryActionLink } from '@/components/landing/shared/primary-action-link';
+import {
+  LEGAL_NAV_ITEMS,
+  type LegalHeaderLinkId,
+  ACCOUNT_LINKS_SHOWN,
+  DEMO_BOOKING_SHOWN,
+  PUBLIC_ACTIONS_SHOWN,
+} from '@/constants/landing';
 import { DEFAULT_LOCALE } from '@/i18n/config';
 import { cn } from '@/utils/cn';
 
@@ -44,7 +51,7 @@ export function LegalHeader({ brandSuffix, navigationAriaLabel, navItems }: Lega
   return (
     <header className="sticky top-0 z-100 border-b border-white/10 bg-appBg">
       <div className="flex h-16 w-full items-center justify-between px-4 py-4 sm:px-8">
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex flex-1 items-center gap-3">
           <Link
             href="/"
             className="flex items-center"
@@ -77,41 +84,44 @@ export function LegalHeader({ brandSuffix, navigationAriaLabel, navItems }: Lega
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-1 items-center justify-end gap-2">
           <LanguageSwitcher />
-          <Link
-            href="/login"
-            className={cn(
-              'hidden h-8 items-center gap-2 rounded-md px-3 text-sm font-medium text-white transition-colors duration-200 hover:text-primary',
-              showFromDesktop,
-            )}
-          >
-            <span className="material-symbols-rounded" aria-hidden="true">
-              login
-            </span>
-            {tCommon('signIn')}
-          </Link>
-          <Link
-            href="/sign-up"
-            className={cn(
-              'hidden h-8 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple',
-              showFromDesktop,
-            )}
-          >
-            {tCommon('startFree')}
-          </Link>
-          <Link
-            href="#"
-            className={cn(
-              'hidden h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg',
-              showFromDesktop,
-            )}
-          >
-            {tCommon('bookDemo')}
-            <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-              arrow_forward
-            </span>
-          </Link>
+          {ACCOUNT_LINKS_SHOWN ? (
+            <Link
+              href="/login"
+              className={cn(
+                'hidden h-8 items-center gap-2 rounded-md px-3 text-sm font-medium text-white transition-colors duration-200 hover:text-primary',
+                showFromDesktop,
+              )}
+            >
+              <span className="material-symbols-rounded" aria-hidden="true">
+                login
+              </span>
+              {tCommon('signIn')}
+            </Link>
+          ) : null}
+          {ACCOUNT_LINKS_SHOWN ? (
+            <PrimaryActionLink
+              className={cn(
+                'hidden h-8 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple',
+                showFromDesktop,
+              )}
+            />
+          ) : null}
+          {DEMO_BOOKING_SHOWN ? (
+            <Link
+              href="#"
+              className={cn(
+                'hidden h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg',
+                showFromDesktop,
+              )}
+            >
+              {tCommon('bookDemo')}
+              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                arrow_forward
+              </span>
+            </Link>
+          ) : null}
           <button
             type="button"
             className={cn(
@@ -158,37 +168,42 @@ export function LegalHeader({ brandSuffix, navigationAriaLabel, navItems }: Lega
             })}
           </nav>
 
-          <div className="-mx-8 mt-4 border-t border-borderGray" />
+          {PUBLIC_ACTIONS_SHOWN ? <div className="-mx-8 mt-4 border-t border-borderGray" /> : null}
 
-          <div className="grid gap-3 pt-4">
-            <Link
-              href="/login"
-              onClick={() => setIsMenuOpen(false)}
-              className="flex h-9 items-center justify-center gap-2 rounded-md border border-borderGray text-sm font-medium text-white transition-colors duration-200 hover:text-primary"
-            >
-              <span className="material-symbols-rounded" aria-hidden="true">
-                login
-              </span>
-              {tCommon('signIn')}
-            </Link>
-            <Link
-              href="/sign-up"
-              onClick={() => setIsMenuOpen(false)}
-              className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple"
-            >
-              {tCommon('startFree')}
-            </Link>
-            <Link
-              href="#"
-              onClick={() => setIsMenuOpen(false)}
-              className="inline-flex h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
-            >
-              {tCommon('bookDemo')}
-              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
-          </div>
+          {PUBLIC_ACTIONS_SHOWN ? (
+            <div className="grid gap-3 pt-4">
+              {ACCOUNT_LINKS_SHOWN ? (
+                <Link
+                  href="/login"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex h-9 items-center justify-center gap-2 rounded-md border border-borderGray text-sm font-medium text-white transition-colors duration-200 hover:text-primary"
+                >
+                  <span className="material-symbols-rounded" aria-hidden="true">
+                    login
+                  </span>
+                  {tCommon('signIn')}
+                </Link>
+              ) : null}
+              {ACCOUNT_LINKS_SHOWN ? (
+                <PrimaryActionLink
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple"
+                />
+              ) : null}
+              {DEMO_BOOKING_SHOWN ? (
+                <Link
+                  href="#"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex h-8 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
+                >
+                  {tCommon('bookDemo')}
+                  <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </header>

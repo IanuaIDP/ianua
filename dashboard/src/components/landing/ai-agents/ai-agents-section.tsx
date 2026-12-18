@@ -6,7 +6,13 @@ import aiAgentScreenshot from '@/assets/ai-agent.svg';
 import { ScrollReveal } from '@/components/landing/shared/scroll-reveal';
 import { SectionBadge } from '@/components/landing/shared/section-badge';
 import { AiAgentCard } from '@/components/landing/ai-agents/ai-agent-card';
-import { AI_AGENTS_FEATURES } from '@/constants/landing';
+import { PrimaryActionLink } from '@/components/landing/shared/primary-action-link';
+import {
+  ACCOUNT_LINKS_SHOWN,
+  AI_AGENTS_FEATURES,
+  DEMO_BOOKING_SHOWN,
+  PUBLIC_ACTIONS_SHOWN,
+} from '@/constants/landing';
 
 export function AiAgentsSection() {
   const t = useTranslations('landing.aiAgents');
@@ -64,33 +70,34 @@ export function AiAgentsSection() {
             ))}
           </div>
 
-          <div className="text-center">
-            <h2 className="mt-6 font-['Space_Grotesk','Manrope',sans-serif] text-3xl font-bold leading-10 text-white sm:mt-8 sm:text-[32px] sm:leading-12 lg:leading-16.25">
-              {t.rich('ctaTitle', {
-                highlight: (chunks) => <span className="text-primary">{chunks}</span>,
-              })}
-            </h2>
+          {PUBLIC_ACTIONS_SHOWN ? (
+            <div className="text-center">
+              <h2 className="mt-6 font-['Space_Grotesk','Manrope',sans-serif] text-3xl font-bold leading-10 text-white sm:mt-8 sm:text-[32px] sm:leading-12 lg:leading-16.25">
+                {t.rich('ctaTitle', {
+                  highlight: (chunks) => <span className="text-primary">{chunks}</span>,
+                })}
+              </h2>
 
-            <p className="mx-auto mt-4 max-w-3xl text-lg text-textGray">{t('ctaDescription')}</p>
+              <p className="mx-auto mt-4 max-w-3xl text-lg text-textGray">{t('ctaDescription')}</p>
 
-            <div className="mt-6 flex flex-col justify-center gap-4 sm:flex-row">
-              <Link
-                href="/sign-up"
-                className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple"
-              >
-                {tCommon('startFree')}
-              </Link>
-              <Link
-                href="#"
-                className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
-              >
-                {tCommon('bookDemo')}
-                <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                  arrow_forward
-                </span>
-              </Link>
+              <div className="mt-6 flex flex-col justify-center gap-4 sm:flex-row">
+                {ACCOUNT_LINKS_SHOWN ? (
+                  <PrimaryActionLink className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple" />
+                ) : null}
+                {DEMO_BOOKING_SHOWN ? (
+                  <Link
+                    href="#"
+                    className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
+                  >
+                    {tCommon('bookDemo')}
+                    <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </Link>
+                ) : null}
+              </div>
             </div>
-          </div>
+          ) : null}
         </ScrollReveal>
       </div>
     </section>
