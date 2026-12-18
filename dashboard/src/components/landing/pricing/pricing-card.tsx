@@ -1,3 +1,4 @@
+import { ACCOUNT_LINKS_SHOWN } from '@/constants/landing';
 import { PricingPlan } from '@/types/landing';
 import { cn } from '@/utils/cn';
 import Link from 'next/link';
@@ -16,6 +17,8 @@ export function PricingCard({ billingPeriod, className, plan }: PricingCardProps
       ? 'bg-focus text-white hover:bg-hoverBgPurple'
       : 'border border-borderGray bg-hoverBg text-white hover:bg-cardBg';
   const priceLabel = billingPeriod === 'monthly' ? t('perMonth') : t('perYear');
+
+  const isButtonShown = ACCOUNT_LINKS_SHOWN || plan.buttonHref !== '/sign-up';
 
   return (
     <article
@@ -97,24 +100,30 @@ export function PricingCard({ billingPeriod, className, plan }: PricingCardProps
           </>
         )}
 
-        <div className="flex flex-col items-center gap-2 py-6">
-          <Link
-            href={plan.buttonHref}
-            className={cn(
-              'inline-flex h-11 w-fit items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-200',
-              plan.isCustom ? 'border border-focus text-focus hover:bg-focus/10' : buttonClassName,
-            )}
-          >
-            {plan.buttonLabel}
-            {!plan.isCustom && (
-              <span className="material-symbols-rounded" aria-hidden="true">
-                arrow_forward
-              </span>
-            )}
-          </Link>
+        {isButtonShown || plan.footnote ? (
+          <div className="flex flex-col items-center gap-2 py-6">
+            {isButtonShown ? (
+              <Link
+                href={plan.buttonHref}
+                className={cn(
+                  'inline-flex h-11 w-fit items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-200',
+                  plan.isCustom
+                    ? 'border border-focus text-focus hover:bg-focus/10'
+                    : buttonClassName,
+                )}
+              >
+                {plan.buttonLabel}
+                {!plan.isCustom && (
+                  <span className="material-symbols-rounded" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                )}
+              </Link>
+            ) : null}
 
-          {plan.footnote && <p className="text-xs text-textGray">{plan.footnote}</p>}
-        </div>
+            {plan.footnote && <p className="text-xs text-textGray">{plan.footnote}</p>}
+          </div>
+        ) : null}
       </div>
     </article>
   );

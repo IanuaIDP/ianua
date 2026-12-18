@@ -27,13 +27,6 @@ ignore = [
     # elliptic-curve 0.13 for p256, and no stable p256 uses a fixed version
     # yet. Revisit when one ships.
     "RUSTSEC-2026-0387",
-    # unsafe-libyaml: unmaintained, no vulnerability. It comes through
-    # serde_yaml in kube-client and reads only our own cluster settings.
-    "RUSTSEC-2024-0449",
-    # chrono: unmaintained, no vulnerability. None of our crates use it; it
-    # comes through k8s-openapi and other libraries, and no release of them
-    # has moved off it yet.
-    "RUSTSEC-2026-0543",
 ]
 
 [licenses]

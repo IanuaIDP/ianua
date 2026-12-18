@@ -12,7 +12,9 @@ import { ScrollReveal } from '@/components/landing/shared/scroll-reveal';
 import { SectionBadge } from '@/components/landing/shared/section-badge';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { PrimaryActionLink } from '@/components/landing/shared/primary-action-link';
 import { createContactSchema, type ContactInput } from '@/schemas/contact-schema';
+import { DEMO_BOOKING_SHOWN } from '@/constants/landing';
 
 const inputClassName = 'h-11 px-4 hover:bg-transparent';
 const textareaClassName = 'min-h-28 px-4 py-3 hover:bg-transparent';
@@ -82,21 +84,18 @@ export function ContactSection() {
           <p className="mx-auto mt-6 max-w-3xl text-lg text-textGray sm:mt-8">{t('description')}</p>
 
           <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
-            <Link
-              href="/sign-up"
-              className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple"
-            >
-              {tCommon('startFree')}
-            </Link>
-            <Link
-              href="#"
-              className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
-            >
-              {tCommon('bookDemo')}
-              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
+            <PrimaryActionLink className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple" />
+            {DEMO_BOOKING_SHOWN ? (
+              <Link
+                href="#"
+                className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
+              >
+                {tCommon('bookDemo')}
+                <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            ) : null}
           </div>
         </ScrollReveal>
 

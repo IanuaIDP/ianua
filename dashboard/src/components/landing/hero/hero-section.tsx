@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl';
 import heroBackground from '@/assets/hero-background.svg';
 import purpleDoor from '@/assets/purple-door.svg';
 import { SectionBadge } from '@/components/landing/shared/section-badge';
-import { HERO_TECHNOLOGY_IDS, HERO_TRUST_POINT_IDS } from '@/constants/landing';
+import { PrimaryActionLink } from '@/components/landing/shared/primary-action-link';
+import { HERO_TECHNOLOGY_IDS, HERO_TRUST_POINT_IDS, DEMO_BOOKING_SHOWN } from '@/constants/landing';
 
 export function HeroSection() {
   const t = useTranslations('landing.hero');
@@ -75,21 +76,18 @@ export function HeroSection() {
           </div>
 
           <div className="mt-8 flex flex-col gap-4 sm:flex-row">
-            <Link
-              href="/sign-up"
-              className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple"
-            >
-              {tCommon('startFree')}
-            </Link>
-            <Link
-              href="#"
-              className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
-            >
-              {tCommon('bookDemo')}
-              <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
+            <PrimaryActionLink className="inline-flex h-10.5 items-center justify-center gap-2 rounded-lg bg-focus px-5 text-sm font-semibold text-white shadow-focus-button-glow transition hover:bg-hoverBgPurple" />
+            {DEMO_BOOKING_SHOWN ? (
+              <Link
+                href="#"
+                className="inline-flex h-10.5 items-center justify-center rounded-lg border border-borderGray bg-surfaceChip px-5 text-sm font-semibold text-white transition hover:bg-hoverBg"
+              >
+                {tCommon('bookDemo')}
+                <span className="material-symbols-rounded ml-2.5" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </Link>
+            ) : null}
           </div>
 
           <ul className="mt-8 mb-6 flex flex-wrap items-center justify-start gap-x-8 gap-y-4 text-center text-sm text-white sm:mt-12 sm:mb-8 2xl:mb-0">

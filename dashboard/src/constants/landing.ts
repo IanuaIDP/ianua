@@ -1,6 +1,14 @@
 // Landing page structure: ids, links, icons and layout hints. The text for each
 // id is in messages/<language>.json under `landing`.
 
+/** Sign-in and sign-up buttons on the public pages. The pages themselves stay reachable. */
+export const ACCOUNT_LINKS_SHOWN: boolean = false;
+
+/** "Book a Demo" buttons. They lead nowhere until there is a booking page. */
+export const DEMO_BOOKING_SHOWN: boolean = false;
+
+export const PUBLIC_ACTIONS_SHOWN = ACCOUNT_LINKS_SHOWN || DEMO_BOOKING_SHOWN;
+
 export const LANDING_NAV_ITEMS = [
   { id: 'problem', href: '#problem' },
   { id: 'howItWorks', href: '#how-it-works' },
