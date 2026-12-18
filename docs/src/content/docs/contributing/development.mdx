@@ -44,6 +44,10 @@ To run without network access, use the committed query metadata:
 SQLX_OFFLINE=true CARGO_NET_OFFLINE=true cargo nextest run --offline --workspace --no-fail-fast
 ```
 
+### Test coverage
+
+`just coverage` runs the workspace tests with line coverage and writes an HTML report to `target/llvm-cov/html`. It needs [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov). The instrumented build is kept apart from the normal one, so it takes extra disk space. The end-to-end scenarios are not counted, because they run the platform as separate processes.
+
 ### See agent limits at work
 
 ```sh
@@ -99,6 +103,19 @@ docker build -f docker/Dockerfile.dashboard dashboard
 `dns` binds `5353` because a port below 1024 needs root or `CAP_NET_BIND_SERVICE`. The Kubernetes Service maps `53` onto it. Override it with `DNS_BIND`.
 
 `docker/Dockerfile.dev` is for local work only. It holds the full toolchain and `cargo-watch`, runs as root, and rebuilds on change with the source mounted in.
+
+### Releases
+
+Pushing a version tag such as `v0.1.0` tags the images `0.1.0` and `0.1` in the GitHub container registry. Once they are built, the `ianua` and `ianua-front` Helm charts are published to `oci://ghcr.io/ianuaidp/charts` with that version as both the chart version and the app version. Last, a GitHub release is written for the tag, listing the changes since the previous one.
+
+A release starts only from a tag someone pushes:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The tagged commit must not contain `[skip ci]` in its message, or GitHub runs nothing for the tag.
 
 ## Where code goes
 

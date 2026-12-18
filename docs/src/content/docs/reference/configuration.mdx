@@ -193,7 +193,7 @@ Rate limit counts, cache versions and spent sign-in puzzles are shared through a
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `CACHE_URL` | unset | The cache server, as `redis://` or `rediss://`. It may hold a password, so it is read as a secret. **Required** with `MODE=api` or `worker`, and whenever `BUS_URL` is set. |
-| `CACHE_TIMEOUT_SECONDS` | `5` | Longest one call or connection attempt to the cache may take. |
+| `CACHE_TIMEOUT_SECONDS` | `5` | Longest one call or connection attempt to the cache may take. Once one fails this way, calls fail at once for a second before the cache is tried again. |
 | `CACHE_MEMORY_ENTRIES` | `100000` | Entries the in-process cache holds, from 1 to 100,000,000. |
 | `STORE_CACHE_LIFETIME_SECONDS` | `20` | How long a resolved caller and its access records are kept in front of the database, from 1 to 300. It is how long a revoked grant may still be served. |
 | `STORE_CACHE_CALLERS` | `50000` | Resolved callers kept, from 1 to 10,000,000. |
@@ -518,7 +518,7 @@ Jobs run on five lanes, so a slow kind of work never holds up another: mail, cer
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `JOB_POLL_INTERVAL_SECONDS` | `2` | How long a lane that found nothing due waits before it asks again. |
+| `JOB_POLL_INTERVAL_SECONDS` | `2` | How long a lane that found nothing due waits before it asks again, unless it hears first that a job is due. |
 | `JOB_PER_TENANT` | `10` | Jobs of one tenant a lane takes in one claim, so one tenant's flood does not starve the others. |
 | `JOB_TIMEOUT_SECONDS` | `120` | Longest a mail or general job may run before it is stopped and tried again. |
 | `JOB_TLS_TIMEOUT_SECONDS` | `600` | Longest a certificate order may run. Must be longer than `ACME_DNS_PROPAGATION_TIMEOUT_SECONDS` on worker nodes. |
@@ -530,9 +530,9 @@ Jobs run on five lanes, so a slow kind of work never holds up another: mail, cer
 | `JOB_LONG_CONCURRENCY` | `4` | Long jobs run at once. |
 | `JOB_MAX_ATTEMPTS` | `5` | Tries a job gets before it is given up and left for an operator to see, where the work sets no count of its own. |
 | `JOB_RETRY_BACKOFF_SECONDS` | `300,900,3600,21600,86400` | The waits before each retry, in order. The last one repeats. |
-| `WORKER_OUTBOX_SWEEP_INTERVAL_SECONDS` | `1` | How often recorded events are relayed to the bus. A pass that sent anything is followed by another at once. |
+| `WORKER_OUTBOX_SWEEP_INTERVAL_SECONDS` | `1` | How often recorded events are relayed to the bus, unless the relay hears first that one was recorded. A pass that sent anything is followed by another at once. |
 | `WORKER_OUTBOX_BATCH_SIZE` | `100` | Events relayed from each database in one pass. |
-| `WORKER_INBOX_INTERVAL_SECONDS` | `1` | How often the events the gateway kept are checked and moved onto the audit trail. A pass that took anything is followed by another at once. |
+| `WORKER_INBOX_INTERVAL_SECONDS` | `1` | How often the events the gateway kept are checked and moved onto the audit trail, unless the drain hears first that one was kept. A pass that took anything is followed by another at once. |
 | `WORKER_INBOX_BATCH_SIZE` | `100` | Gateway events taken from each database in one pass, from 1 to 10000. |
 | `WORKER_EVENT_MAX_DELIVER` | `5` | Times an event is handed to a consumer before it is set aside. |
 | `WORKER_EVENT_RETRY_DELAY_SECONDS` | `5` | The wait before a consumer is handed an event again after it failed on it. Must be shorter than the ack wait. |

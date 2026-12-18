@@ -8,7 +8,7 @@ members = ["crates/ianua-domain", "crates/ianua-app", "crates/ianua-api", "crate
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-license = "LicenseRef-Ianua-Source-Use-1.0"
+license = "AGPL-3.0-only"
 
 # The shape every crate keeps: short functions with few inputs, no crash
 # shortcuts outside tests, nothing public that need not be, and the plain
@@ -34,6 +34,13 @@ unnecessary_wraps = "warn"
 # workspace's test binaries is faster — full debuginfo dominated both.
 [profile.dev]
 debug = "line-tables-only"
+
+# Every outside library compiled lightly optimized even in dev/test builds:
+# the scenarios run whole platforms on TLS, HTTP, the database driver and
+# JSON, which run several times slower unoptimized. The workspace's own
+# crates stay unoptimized, so rebuilding them while working stays quick.
+[profile.dev.package."*"]
+opt-level = 1
 
 # Compile the pure-Rust crypto crates optimized even in dev/test builds.
 #
@@ -85,9 +92,9 @@ regex = "1"
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 
-utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
-utoipa-swagger-ui = { version = "9", features = ["axum"] }
-utoipa-scalar = { version = "0.3", features = ["axum"] }
+utoipa = { version = "6", features = ["axum_extras", "uuid", "time"] }
+utoipa-swagger-ui = { version = "10", features = ["axum"] }
+utoipa-scalar = { version = "0.4", features = ["axum"] }
 
 # Infrastructure
 sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "json"] }
@@ -152,6 +159,7 @@ sentry-tracing = "0.48"
 
 hyper = { version = "1", features = ["http1", "http2", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1", "http2", "server-auto", "client-legacy"] }
+http-body = "1"
 http-body-util = "0.1"
 http = "1"
 
