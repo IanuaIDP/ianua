@@ -37,7 +37,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 use url::Url;
 
-use crate::http::client::{body_within, ensure_reachable, screened};
+use crate::http::client::{DeliveryReach, body_within, ensure_reachable};
 
 /// The longest answer a tool may give, in bytes. The answer goes back into
 /// the model's context, so a longer one is refused rather than read.
@@ -55,9 +55,10 @@ pub struct HttpToolInvoker {
 }
 
 impl HttpToolInvoker {
-    /// An invoker sending every call to `gateway`, each held to `timeout`
-    /// and reaching only what `networks` permits. With no gateway, every
-    /// call is refused.
+    /// An invoker sending every call to `gateway`, each held to `timeout`,
+    /// reaching only what `networks` permits and trusting the roots `reach`
+    /// trusts, as the platform's other outbound calls do. With no gateway,
+    /// every call is refused.
     ///
     /// # Errors
     ///
@@ -68,12 +69,13 @@ impl HttpToolInvoker {
         gateway: Option<Url>,
         networks: UpstreamNetworks,
         timeout: Duration,
+        reach: &DeliveryReach,
     ) -> Result<Self, DomainError> {
         if let Some(address) = &gateway {
             ensure_plain(address)?;
         }
         Ok(Self {
-            client: screened(timeout, networks.clone())?,
+            client: reach.client(timeout, networks.clone())?,
             gateway,
             networks,
         })
@@ -298,6 +300,7 @@ mod tests {
             Some(Url::parse(&named).unwrap()),
             loopback(),
             Duration::from_secs(5),
+            &DeliveryReach::default(),
         )
         .unwrap()
     }
@@ -364,7 +367,13 @@ mod tests {
     /// error.
     #[tokio::test]
     async fn without_a_gateway_no_call_is_made() {
-        let invoker = HttpToolInvoker::new(None, loopback(), Duration::from_secs(5)).unwrap();
+        let invoker = HttpToolInvoker::new(
+            None,
+            loopback(),
+            Duration::from_secs(5),
+            &DeliveryReach::default(),
+        )
+        .unwrap();
 
         let result = invoker
             .invoke(
@@ -518,6 +527,7 @@ mod tests {
             Some(Url::parse(&named).unwrap()),
             loopback(),
             Duration::from_millis(200),
+            &DeliveryReach::default(),
         )
         .unwrap();
 
@@ -541,6 +551,7 @@ mod tests {
             Some(Url::parse(&server.uri()).unwrap()),
             UpstreamNetworks::public_only(),
             Duration::from_secs(5),
+            &DeliveryReach::default(),
         )
         .unwrap();
 
@@ -596,6 +607,7 @@ mod tests {
             Some(Url::parse("https://gateway.example.com/?next=").unwrap()),
             loopback(),
             Duration::from_secs(5),
+            &DeliveryReach::default(),
         );
 
         assert!(matches!(result, Err(DomainError::Validation(_))));

@@ -6,7 +6,7 @@ use ianua_domain::domains::agents::authority::capability::{
     AgentBudget, CapabilitySet, McpGrant, McpResourcePattern, McpTool, McpToolPattern, PubSub,
     Relation, ResourceCapability, ResourceRef, TopicCapability, TopicPattern,
 };
-use ianua_domain::domains::authorization::permission::SystemPermission;
+use ianua_domain::domains::authorization::permission::{CustomPermission, SystemPermission};
 use ianua_domain::message;
 use ianua_domain::types::{ActionClass, Seconds};
 use serde::{Deserialize, Serialize};
@@ -125,7 +125,9 @@ impl From<&ResourceCapability> for ResourceCapabilityDto {
 /// what an MCP server offers.
 #[derive(Default, Deserialize, Serialize, utoipa::ToSchema)]
 pub(crate) struct CapabilitySetDto {
-    /// HTTP permissions as `domain:action` strings, such as `routing:view`.
+    /// Permissions as `domain:action` strings: the platform's own, such as
+    /// `routing:view`, and the tenant's app permissions that its routes ask
+    /// for, such as `refunds:issue`. A name the platform knows is its own.
     #[serde(default)]
     pub http: Vec<String>,
     /// Messaging capabilities.
@@ -166,18 +168,14 @@ impl CapabilitySetDto {
     /// - A validation error naming the first permission, topic, resource or
     ///   pattern that is not valid.
     pub(crate) fn to_domain(&self) -> Result<CapabilitySet, ApiError> {
-        let http = self
-            .http
-            .iter()
-            .map(|p| {
-                SystemPermission::parse(p).ok_or_else(|| {
-                    ApiError::validation(message!(
-                        "api-unknown-permission",
-                        format!("unknown permission: {p}")
-                    ))
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut http = Vec::new();
+        let mut app = Vec::new();
+        for name in &self.http {
+            match Permission::read(name)? {
+                Permission::Platform(permission) => http.push(permission),
+                Permission::App(permission) => app.push(permission),
+            }
+        }
         let messaging = self
             .messaging
             .iter()
@@ -189,6 +187,7 @@ impl CapabilitySetDto {
             .map(ResourceCapabilityDto::to_domain)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(CapabilitySet::new(http, messaging)
+            .with_app_permissions(app)
             .with_resources(resources)
             .with_mcp(self.mcp()?))
     }
@@ -219,11 +218,7 @@ impl CapabilitySetDto {
 impl From<&CapabilitySet> for CapabilitySetDto {
     fn from(caps: &CapabilitySet) -> Self {
         Self {
-            http: caps
-                .http()
-                .iter()
-                .map(|p| p.to_string().trim_start_matches("idp:").to_owned())
-                .collect(),
+            http: permission_names(caps),
             messaging: caps
                 .messaging()
                 .iter()
@@ -249,6 +244,16 @@ impl From<&CapabilitySet> for CapabilitySetDto {
                 .collect(),
         }
     }
+}
+
+/// The permissions `caps` grants as the wire names them: the platform's
+/// without their `idp:` prefix, then the tenant's app permissions.
+fn permission_names(caps: &CapabilitySet) -> Vec<String> {
+    caps.http()
+        .iter()
+        .map(|p| p.to_string().trim_start_matches("idp:").to_owned())
+        .chain(caps.app_permissions().iter().map(ToString::to_string))
+        .collect()
 }
 
 /// Tool patterns once each, preserving the order of their first grant.
@@ -319,5 +324,65 @@ impl BudgetDto {
     pub(crate) fn used(mut self, used_requests: Option<u32>) -> Self {
         self.used_requests = used_requests;
         self
+    }
+}
+
+/// One permission a grant names: the platform's own, or one of the tenant's
+/// app permissions its routes ask for.
+enum Permission {
+    /// One the platform defines, such as `routing:view`.
+    Platform(SystemPermission),
+    /// One the tenant's apps define, such as `refunds:issue`.
+    App(CustomPermission),
+}
+
+impl Permission {
+    /// The permission `name` names: the platform's when it knows the name,
+    /// else the tenant's.
+    ///
+    /// # Errors
+    ///
+    /// A validation error when `name` is neither.
+    fn read(name: &str) -> Result<Self, ApiError> {
+        if let Some(permission) = SystemPermission::parse(name) {
+            return Ok(Self::Platform(permission));
+        }
+        CustomPermission::parse(name).map(Self::App).ok_or_else(|| {
+            ApiError::validation(message!(
+                "api-unknown-permission",
+                format!("unknown permission: {name}")
+            ))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A grant naming a platform permission, an app permission and junk:
+    /// each of the first two lands in its own part, and junk is refused.
+    #[test]
+    fn a_grant_reads_platform_and_app_permissions_apart() {
+        let asked = CapabilitySetDto {
+            http: vec!["routing:view".to_owned(), "refunds:issue".to_owned()],
+            ..CapabilitySetDto::default()
+        };
+        let junk = CapabilitySetDto {
+            http: vec!["not a permission".to_owned()],
+            ..CapabilitySetDto::default()
+        };
+
+        let Ok(granted) = asked.to_domain() else {
+            panic!("a platform and an app permission read");
+        };
+
+        assert_eq!(granted.http().len(), 1);
+        assert_eq!(granted.app_permissions()[0].to_string(), "refunds:issue");
+        assert!(junk.to_domain().is_err());
+        assert_eq!(
+            CapabilitySetDto::from(&granted).http,
+            ["routing:view", "refunds:issue"]
+        );
     }
 }

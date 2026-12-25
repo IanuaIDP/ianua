@@ -95,9 +95,10 @@ fn system_prompt(tools: &[AgentTool<ResolvedTenant>]) -> String {
     }
     for t in tools {
         s.push_str(&format!(
-            "- {}: {}\n",
+            "- {}: {}\n  arguments, as this JSON schema: {}\n",
             t.name().as_str(),
-            t.description().as_str()
+            t.description().as_str(),
+            t.schema().as_str()
         ));
     }
     s.push('\n');
@@ -145,6 +146,20 @@ fn strip_fences(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::agents::registered_tool;
+
+    /// The model is told each tool's arguments, as its schema names them,
+    /// not only what it does: otherwise it guesses their names, and a call
+    /// with a guessed name fills nothing.
+    #[test]
+    fn the_prompt_names_each_tools_arguments() {
+        let tool = registered_tool("get_order");
+
+        let prompt = system_prompt(std::slice::from_ref(&tool));
+
+        assert!(prompt.contains("- get_order: "), "{prompt}");
+        assert!(prompt.contains(tool.schema().as_str()), "{prompt}");
+    }
 
     /// The model answers with a call as bare JSON, or fenced as ```json or
     /// plain ```. Each reads as the call it names.

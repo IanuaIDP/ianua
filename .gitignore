@@ -66,3 +66,6 @@ dashboard/tsconfig.tsbuildinfo
 dashboard/.next-dev.*.log
 !dashboard/.env.local.example
 npm-debug.log*
+
+# The Halcyon demo's keys, certificates, logs and data on this machine
+examples/halcyon/.state/

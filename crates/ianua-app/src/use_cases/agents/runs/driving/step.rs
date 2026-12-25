@@ -504,7 +504,7 @@ async fn make_call(
         .tool_invoker
         .invoke(tool, &arguments, &invocation)
         .await
-        .unwrap_or_else(|e| format!("tool error: {e}"));
+        .unwrap_or_else(|e| tool_failure(tool.name().as_str(), &e));
     let message = tool_result_message(tool.name().as_str(), &text);
     progress
         .run
@@ -537,4 +537,12 @@ fn invocation_for(
 /// The 1-based position the run's next step takes.
 fn next_step(run: &AgentRun<ResolvedTenant>) -> u32 {
     u32::try_from(run.steps().len()).map_or(u32::MAX, |taken| taken.saturating_add(1))
+}
+
+/// What the run records and the model is told when the call to `tool`
+/// failed with `error`, which is logged with every cause, so an operator
+/// can tell why. The run's token travels in a header, never in the error.
+fn tool_failure(tool: &str, error: &DomainError) -> String {
+    tracing::warn!(tool, error = ?error, "an agent's tool call failed");
+    format!("tool error: {error}")
 }

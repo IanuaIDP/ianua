@@ -4,23 +4,21 @@ use ianua_app::listing::{Limit, PageRequest, SortOrder};
 use ianua_app::use_case::Command as _;
 use ianua_app::use_cases::agents::lifecycle::CreateAgentRequest;
 use ianua_app::use_cases::agents::model_providers::ConnectRequest;
-use ianua_domain::domains::agents::execution::model_provider::{
-    ModelEndpoint, ModelName, ModelProviderKind,
-};
-use ianua_domain::domains::agents::execution::usage::ModelPricing;
+use ianua_domain::domains::agents::execution::model_provider::ModelProviderKind;
+use ianua_domain::domains::agents::execution::usage::{ModelPricing, Spend};
 use ianua_domain::domains::data_classification::level::DataClassLevel;
-use ianua_domain::shared::security::secret::Secret;
 use ianua_domain::types::{AgentId, Label, ModelProviderId};
 
 use crate::demo::DemoError;
-use crate::demo::catalog::{AgentSeed, PROVIDER};
+use crate::demo::catalog::{self, AgentSeed};
 use crate::demo::seeder::{DemoTenant, Seed, Seeder};
 
 /// The most agents one page of the lookup covers.
 const PAGE: Limit = Limit::internal(100);
 
 /// The tenant's model provider, found by its name or connected by the
-/// owner. The use case seals its key for this provider of this tenant.
+/// owner, pointing at the model server the demo's settings name. A model
+/// server of the company's own takes no key.
 ///
 /// # Errors
 ///
@@ -29,7 +27,7 @@ pub(super) async fn model_provider(
     seeder: &Seeder<'_>,
     tenant: &DemoTenant,
 ) -> Result<Seed<ModelProviderId>, DemoError> {
-    let name = Label::new("name", PROVIDER.name)?;
+    let name = Label::new("name", catalog::PROVIDER)?;
     let store = seeder.adapters.model_provider_store.as_ref();
     let providers = store.list(&tenant.scoped()).await?;
     if let Some(found) = providers.iter().find(|provider| provider.name() == &name) {
@@ -38,10 +36,13 @@ pub(super) async fn model_provider(
     let request = ConnectRequest {
         name,
         kind: ModelProviderKind::SelfHosted,
-        endpoint: ModelEndpoint::new(PROVIDER.endpoint)?,
-        model: ModelName::new(PROVIDER.model)?,
-        pricing: ModelPricing::Unpriced,
-        api_key: Some(Secret::new(PROVIDER.key)),
+        endpoint: seeder.demo.model_endpoint.clone(),
+        model: seeder.demo.model.clone(),
+        pricing: ModelPricing::PerMillionTokens {
+            input: Spend::from_micros(catalog::PRICE_IN_MICROS),
+            output: Spend::from_micros(catalog::PRICE_OUT_MICROS),
+        },
+        api_key: None,
         clearance: DataClassLevel::Internal,
     };
     let acting = seeder.in_tenant(tenant).await?;

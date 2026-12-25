@@ -124,6 +124,43 @@ run mode="all":
 doc:
     cargo doc --no-deps --open
 
+# ── Demo ──────────────────────────────────────────────────────────
+
+# Start the Halcyon Freight demo on this machine (examples/halcyon).
+[group('demo')]
+demo-up:
+    examples/halcyon/demo.sh up
+
+# Stop the demo's platform, gateway, backend and dashboard.
+[group('demo')]
+demo-stop:
+    examples/halcyon/demo.sh stop
+
+# Stop the whole demo, keeping its data.
+[group('demo')]
+demo-down:
+    examples/halcyon/demo.sh down
+
+# Delete every demo record and seed Halcyon again.
+[group('demo')]
+demo-reset:
+    examples/halcyon/demo.sh reset
+
+# Say what of the demo is running, and where.
+[group('demo')]
+demo-status:
+    examples/halcyon/demo.sh status
+
+# Follow the demo platform's and gateway's logs.
+[group('demo')]
+demo-logs:
+    examples/halcyon/demo.sh logs
+
+# Print the authenticator code of the owner, aisha.rahman or ethan.kowalski.
+[group('demo')]
+demo-code whose="owner":
+    examples/halcyon/demo.sh code {{whose}}
+
 # ── Docker / test database ────────────────────────────────────────
 
 # Remove the shared test Postgres container left behind after a test run.

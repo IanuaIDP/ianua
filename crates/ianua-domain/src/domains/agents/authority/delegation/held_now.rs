@@ -51,7 +51,7 @@ impl HeldNow {
         let holder = delegator.principal();
         ensure_answered_for(held, &holder)?;
         let standing = delegator.standing_in(access)?;
-        let granter = HeldByGranter::new(standing.system(), &[]);
+        let granter = HeldByGranter::new(standing.system(), standing.custom());
         Ok(Self {
             holder,
             caps: ceiling_from(granter, wanted, held, registry),
@@ -80,7 +80,9 @@ pub(crate) mod tests {
     };
     use crate::domains::agents::identity::agent::tests::fixtures::{agent_of, ann, sam};
     use crate::domains::agents::identity::control::AgentControl;
-    use crate::domains::authorization::permission::{RoutingAction, SystemPermission};
+    use crate::domains::authorization::permission::{
+        CustomPermission, RoutingAction, SystemPermission,
+    };
     use crate::domains::consumers::fixtures::{ConsumerRecords, acme};
     use crate::domains::identity::account::user::User;
     use crate::domains::identity::account::user::tests::control_over;
@@ -106,11 +108,21 @@ pub(crate) mod tests {
     /// `person`, holding "view routes", gives their agent "view routes".
     fn granted_by(person: &Human) -> Delegation<ResolvedTenant> {
         let wanted = CapabilitySet::new(vec![VIEW_ROUTES], Vec::new());
+        granted_with(person, wanted, &[])
+    }
+
+    /// `person`, holding "view routes" and the app permissions `app`, gives
+    /// their agent `wanted`.
+    fn granted_with(
+        person: &Human,
+        wanted: CapabilitySet,
+        app: &[CustomPermission],
+    ) -> Delegation<ResolvedTenant> {
         let control = AgentControl::new(assumed_authority(
             person,
             TenantId::new(),
             &[VIEW_ROUTES],
-            &[],
+            app,
         ));
         let held = HeldBy::worked_out::<ResolvedTenant>(
             &control,
@@ -164,6 +176,32 @@ pub(crate) mod tests {
 
         assert!(delegation.still_allowed(&still_holding));
         assert!(!delegation.still_allowed(&lost_it));
+    }
+
+    /// Ann's role lets her issue refunds and she handed that to her agent.
+    /// The delegation stays allowed while her role still gives it, and is
+    /// not once it no longer does.
+    #[test]
+    fn an_app_permission_handed_on_stands_while_the_delegator_holds_it() {
+        let ann = ann();
+        let account = account_of(&ann);
+        let refunds = [CustomPermission::new("refunds", "issue").unwrap()];
+        let wanted = CapabilitySet::empty().with_app_permissions(refunds.to_vec());
+        let delegation = granted_with(&ann, wanted, &refunds);
+        let holding = |app: &[CustomPermission]| {
+            let records = ConsumerRecords::where_holding_apps(ann.principal(), &[], app);
+            HeldNow::worked_out(
+                &records.access(),
+                &AccountNow::User(&account),
+                delegation.granted(),
+                &HeldResources::answered(ann.principal(), Vec::new()),
+                &[],
+            )
+            .unwrap()
+        };
+
+        assert!(delegation.still_allowed(&holding(&refunds)));
+        assert!(!delegation.still_allowed(&holding(&[])));
     }
 
     /// Current holdings cannot be established for a deactivated delegator,

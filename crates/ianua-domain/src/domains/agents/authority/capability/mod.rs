@@ -1,13 +1,17 @@
 //! What a delegation lets an agent do, and the limits on how it may do it.
 //!
 //! A [`CapabilitySet`] is what a delegation grants. It holds HTTP
-//! permissions, messaging topics, relations on named resources, and what the
-//! agent may reach on an MCP server.
+//! permissions, the tenant's own app permissions, messaging topics,
+//! relations on named resources, and what the agent may reach on an MCP
+//! server.
 //!
 //! A delegated set must fit inside what the delegator holds. That is
 //! [`CapabilitySet::subset_of`]. HTTP permissions use
-//! [`SystemPermission::can_delegate`]. A topic pattern counts as covered only
-//! when the held pattern surely matches every topic it matches.
+//! [`SystemPermission::can_delegate`] and app permissions
+//! [`CustomPermission::can_delegate`]: Liam, who may issue refunds, can hand
+//! `refunds:issue` to his agent, and Mateo, who may not, cannot. A topic
+//! pattern counts as covered only when the held pattern surely matches every
+//! topic it matches.
 //!
 //! Beside the set sit the limits on using it. [`DelegationConstraints`] holds
 //! the lifetime, task and approval rule. [`AgentBudget`] caps requests per
@@ -15,7 +19,7 @@
 //! agent may reach.
 
 use crate::domains::agents::execution::tool::ToolName;
-use crate::domains::authorization::permission::SystemPermission;
+use crate::domains::authorization::permission::{CustomPermission, SystemPermission};
 mod budget;
 mod constraints;
 mod mcp;
@@ -34,12 +38,22 @@ pub use topic::*;
 
 /// What a delegation grants an agent.
 ///
-/// It has four parts: HTTP permissions, messaging topics, relations on named
-/// resources, and an MCP grant. Each part grants nothing when empty.
+/// It has five parts: the platform's HTTP permissions, the tenant's own app
+/// permissions, messaging topics, relations on named resources, and an MCP
+/// grant. Each part grants nothing when empty.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CapabilitySet {
     http: Vec<SystemPermission>,
+    /// The tenant's own permissions, such as `refunds:issue`, that its apps'
+    /// routes ask for. Written only when there are some, so a set granting
+    /// none keeps the stored shape it always had, and a stored set from
+    /// before they could be handed on reads back with none.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    app: Vec<CustomPermission>,
     messaging: Vec<TopicCapability>,
     #[cfg_attr(feature = "serde", serde(default))]
     resources: Vec<ResourceCapability>,
@@ -58,10 +72,19 @@ impl CapabilitySet {
     pub fn new(http: Vec<SystemPermission>, messaging: Vec<TopicCapability>) -> Self {
         Self {
             http,
+            app: Vec::new(),
             messaging,
             resources: Vec::new(),
             mcp: McpGrant::default(),
         }
+    }
+
+    /// Sets the tenant's own app permissions this set grants, replacing any
+    /// it had.
+    #[must_use]
+    pub fn with_app_permissions(mut self, app: Vec<CustomPermission>) -> Self {
+        self.app = app;
+        self
     }
 
     /// Sets the relations this set grants on named resources, replacing any
@@ -91,6 +114,12 @@ impl CapabilitySet {
         &self.http
     }
 
+    /// The tenant's own app permissions.
+    #[must_use]
+    pub fn app_permissions(&self) -> &[CustomPermission] {
+        &self.app
+    }
+
     /// The messaging topics.
     #[must_use]
     pub fn messaging(&self) -> &[TopicCapability] {
@@ -109,10 +138,11 @@ impl CapabilitySet {
         &self.mcp
     }
 
-    /// Whether this set grants nothing in any of its four parts.
+    /// Whether this set grants nothing in any of its five parts.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.http.is_empty()
+            && self.app.is_empty()
             && self.messaging.is_empty()
             && self.resources.is_empty()
             && self.mcp.is_empty()
@@ -121,12 +151,14 @@ impl CapabilitySet {
     /// Whether `other` covers everything in this set.
     ///
     /// This is the check a delegation must pass: it may hand on only what the
-    /// delegator holds. HTTP permissions use [`SystemPermission::can_delegate`].
-    /// Each topic and each resource relation must be covered by one held in
-    /// `other`. The MCP grant must fit inside `other`'s.
+    /// delegator holds. HTTP permissions use [`SystemPermission::can_delegate`]
+    /// and app permissions [`CustomPermission::can_delegate`]. Each topic and
+    /// each resource relation must be covered by one held in `other`. The
+    /// MCP grant must fit inside `other`'s.
     #[must_use]
     pub fn subset_of(&self, other: &Self) -> bool {
         SystemPermission::can_delegate(&other.http, &self.http)
+            && CustomPermission::can_delegate(&other.app, &self.app)
             && self
                 .messaging
                 .iter()
@@ -149,6 +181,13 @@ impl CapabilitySet {
         http.extend(other.http.iter().copied());
         let http = SystemPermission::normalize(&http);
 
+        let mut app = self.app.clone();
+        for permission in &other.app {
+            if !app.contains(permission) {
+                app.push(permission.clone());
+            }
+        }
+
         let mut messaging = self.messaging.clone();
         for capability in &other.messaging {
             if !messaging.contains(capability) {
@@ -165,6 +204,7 @@ impl CapabilitySet {
 
         Self {
             http,
+            app,
             messaging,
             resources,
             mcp: self.mcp.union(&other.mcp),
@@ -189,6 +229,12 @@ impl CapabilitySet {
                     .copied()
                     .collect::<Vec<_>>(),
             ),
+            app: self
+                .app
+                .iter()
+                .filter(|wanted| ceiling.permits_app(wanted))
+                .cloned()
+                .collect(),
             messaging: self
                 .messaging
                 .iter()
@@ -209,6 +255,13 @@ impl CapabilitySet {
     #[must_use]
     pub fn permits(&self, permission: &SystemPermission) -> bool {
         self.http.iter().any(|held| held.implies(permission))
+    }
+
+    /// Whether some app permission in this set covers `permission`: the
+    /// same one, or one with `*` in its place.
+    #[must_use]
+    pub fn permits_app(&self, permission: &CustomPermission) -> bool {
+        CustomPermission::can_delegate(&self.app, std::slice::from_ref(permission))
     }
 
     /// Whether some topic in this set covers `capability`.
@@ -249,6 +302,64 @@ mod tests {
 
     fn named(value: &str) -> ToolName {
         ToolName::new(value).unwrap()
+    }
+
+    fn app(resource: &str, action: &str) -> CustomPermission {
+        CustomPermission::new(resource, action).unwrap()
+    }
+
+    fn app_only(permissions: Vec<CustomPermission>) -> CapabilitySet {
+        CapabilitySet::empty().with_app_permissions(permissions)
+    }
+
+    /// Liam holds `refunds:issue` and may hand it on; a holder of
+    /// `refunds:*` may too; someone holding only `orders:read` may not.
+    #[test]
+    fn an_app_permission_is_handed_on_only_by_who_holds_it() {
+        let refund = app_only(vec![app("refunds", "issue")]);
+
+        assert!(refund.subset_of(&app_only(vec![app("refunds", "issue")])));
+        assert!(refund.subset_of(&app_only(vec![app("refunds", "*")])));
+        assert!(!refund.subset_of(&app_only(vec![app("orders", "read")])));
+        assert!(!refund.subset_of(&CapabilitySet::empty()));
+        assert!(!refund.is_empty());
+    }
+
+    /// A request trimmed to what the caller holds keeps the app permissions
+    /// they hold and drops the rest; a union holds each once.
+    #[test]
+    fn app_permissions_narrow_to_the_ceiling_and_join_without_repeats() {
+        let wanted = app_only(vec![app("refunds", "issue"), app("orders", "write")]);
+        let ceiling = app_only(vec![app("refunds", "*")]);
+
+        let kept = wanted.intersect(&ceiling);
+        let joined = wanted.union(&app_only(vec![app("refunds", "issue")]));
+
+        assert_eq!(kept.app_permissions(), [app("refunds", "issue")]);
+        assert_eq!(joined.app_permissions().len(), 2);
+    }
+
+    /// A set granting no app permissions is stored with no `app` part, as
+    /// every set was before they could be handed on, and reads back granting
+    /// none; one granting some stores them and reads them back.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn app_permissions_are_stored_only_when_granted() {
+        let plain = CapabilitySet::new(vec![SystemPermission::ViewAuditLog], Vec::new());
+        let refunds = app_only(vec![app("refunds", "issue")]);
+
+        let stored = serde_json::to_value(&plain).unwrap();
+        let with_app = serde_json::to_value(&refunds).unwrap();
+
+        assert!(stored.get("app").is_none());
+        assert_eq!(
+            serde_json::from_value::<CapabilitySet>(stored).unwrap(),
+            plain
+        );
+        assert_eq!(
+            serde_json::from_value::<CapabilitySet>(with_app).unwrap(),
+            refunds
+        );
     }
 
     /// Viewing routes and publishing on one topic fits within route

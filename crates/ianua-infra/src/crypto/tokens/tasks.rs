@@ -111,13 +111,15 @@ impl TokenTimes {
     }
 }
 
-/// Lists the HTTP grants in the token's permission-name representation.
+/// Lists the HTTP grants and the tenant's own app permissions in the
+/// token's permission-name representation.
 fn permissions(delegation: &Delegation<ResolvedTenant>) -> Vec<String> {
-    delegation
-        .granted()
+    let granted = delegation.granted();
+    granted
         .http()
         .iter()
         .map(ToString::to_string)
+        .chain(granted.app_permissions().iter().map(ToString::to_string))
         .collect()
 }
 

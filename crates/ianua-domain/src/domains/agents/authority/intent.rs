@@ -25,7 +25,7 @@
 //! it, so a wrong reading can only narrow what the person gave.
 
 use crate::domains::agents::authority::capability::{
-    CapabilitySet, McpGrant, PubSub, TopicCapability,
+    CapabilitySet, McpGrant, PubSub, ResourceCapability, TopicCapability,
 };
 use crate::domains::agents::execution::tool::ToolName;
 use crate::shared::errors::DomainError;
@@ -155,13 +155,11 @@ impl IntentEnvelope {
     /// - MCP tools: one is kept only when the envelope allows its class. See
     ///   [`McpGrant::narrowed_to_classes`] for a tool that still marks a kept
     ///   one.
-    /// - Route access is all kept. Each route request is checked against this
-    ///   envelope when it arrives.
+    /// - Route access is all kept, the tenant's own app permissions with it.
+    ///   Each route request is checked against this envelope when it arrives.
     #[must_use]
     pub fn narrow(&self, requested: &CapabilitySet) -> CapabilitySet {
         let allowed = self.messaging_rights();
-        let reads = self.permits(ActionClass::Read);
-        let writes = self.permits(ActionClass::Write) || self.permits(ActionClass::Delete);
         let messaging = requested
             .messaging()
             .iter()
@@ -170,8 +168,22 @@ impl IntentEnvelope {
                 Some(TopicCapability::new(cap.pattern().clone(), rights))
             })
             .collect();
-        let resources = requested
-            .resources()
+        CapabilitySet::new(requested.http().to_vec(), messaging)
+            .with_app_permissions(requested.app_permissions().to_vec())
+            .with_resources(self.narrowed_resources(requested.resources()))
+            .with_mcp(
+                requested
+                    .mcp()
+                    .narrowed_to_classes(|class| self.permits(class)),
+            )
+    }
+
+    /// The relations in `requested` this envelope keeps: one that may write
+    /// only when it writes or deletes, a reading one only when it reads.
+    fn narrowed_resources(&self, requested: &[ResourceCapability]) -> Vec<ResourceCapability> {
+        let reads = self.permits(ActionClass::Read);
+        let writes = self.permits(ActionClass::Write) || self.permits(ActionClass::Delete);
+        requested
             .iter()
             .filter(|cap| {
                 if cap.relation().may_write() {
@@ -181,14 +193,7 @@ impl IntentEnvelope {
                 }
             })
             .cloned()
-            .collect();
-        CapabilitySet::new(requested.http().to_vec(), messaging)
-            .with_resources(resources)
-            .with_mcp(
-                requested
-                    .mcp()
-                    .narrowed_to_classes(|class| self.permits(class)),
-            )
+            .collect()
     }
 
     /// Whether every class this envelope allows, `other` allows too. A

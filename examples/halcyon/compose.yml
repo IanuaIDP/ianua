@@ -1,0 +1,58 @@
+# What the Halcyon Freight demo runs in Docker on this machine: the
+# database, the bus, the cache and a mail catcher. The platform, the
+# gateway, the dashboard and Halcyon's backend run from this checkout (see
+# `demo.sh`), so a change to the seeder needs no image.
+#
+# Every port is on loopback and away from the usual ones, so the demo runs
+# beside other projects.
+
+name: halcyon-demo
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ianua
+      POSTGRES_USER: ianua
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run demo.sh, which sets it}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ianua"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["--jetstream", "--store_dir", "/data"]
+    ports:
+      - "127.0.0.1:54222:4222"
+    volumes:
+      - nats:/data
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:51025:1025"
+      - "127.0.0.1:58025:8025"
+
+volumes:
+  postgres:
+  nats:
+  redis:

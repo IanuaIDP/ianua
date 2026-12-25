@@ -20,7 +20,7 @@ Ianua is configured only through environment variables. Each process reads them 
 
 Every secret can be given in its variable, or as a file. Set `NAME_FILE` to the path of a file holding the value, for secrets mounted by Kubernetes or Docker. One trailing line break is dropped. Setting both `NAME` and `NAME_FILE` is refused, and so is an empty file.
 
-These take a `_FILE` variant: `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `AUDIT_PURGE_DATABASE_URL`, `GATEWAY_DATABASE_URL`, `NAMESERVER_DATABASE_URL`, `HMAC_SECRET`, `EVENT_SIGNING_SECRET`, `ENCRYPTION_KEY`, `ENCRYPTION_RETIRED_KEYS`, `CACHE_URL`, `BUS_TOKEN`, `FILES_OBJECTS_SECRET_ACCESS_KEY`, `SMTP_PASSWORD`, `SENDGRID_API_KEY`, `POSTMARK_SERVER_TOKEN`, `MAILGUN_API_KEY`, `SES_SECRET_ACCESS_KEY`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `TURNSTILE_SECRET_KEY`, `AGENT_INTENT_EMBEDDING_API_KEY`, `CLOUD_AWS_SECRET_ACCESS_KEY`, `CLOUD_AWS_SESSION_TOKEN`, `INSTALL_OWNER_PASSWORD` and `OPERATOR_PASSWORD`. The gateway's `VAULT_TOKEN` and `LOG_SINK_AUTH` take one too, and so does the agent runner's `RUNNER_KEY`.
+These take a `_FILE` variant: `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `AUDIT_PURGE_DATABASE_URL`, `GATEWAY_DATABASE_URL`, `NAMESERVER_DATABASE_URL`, `HMAC_SECRET`, `EVENT_SIGNING_SECRET`, `ENCRYPTION_KEY`, `ENCRYPTION_RETIRED_KEYS`, `CACHE_URL`, `BUS_TOKEN`, `FILES_OBJECTS_SECRET_ACCESS_KEY`, `SMTP_PASSWORD`, `SENDGRID_API_KEY`, `POSTMARK_SERVER_TOKEN`, `MAILGUN_API_KEY`, `SES_SECRET_ACCESS_KEY`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `TURNSTILE_SECRET_KEY`, `AGENT_INTENT_EMBEDDING_API_KEY`, `CLOUD_AWS_SECRET_ACCESS_KEY`, `CLOUD_AWS_SESSION_TOKEN`, `INSTALL_OWNER_PASSWORD`, `OPERATOR_PASSWORD` and `DEMO_OWNER_AUTHENTICATOR`. The gateway's `VAULT_TOKEN` and `LOG_SINK_AUTH` take one too, and so does the agent runner's `RUNNER_KEY`.
 
 No refusal ever repeats a secret's value.
 
@@ -130,6 +130,19 @@ The first install prints a one-time setup token. Sending it to `POST /api/v1/use
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `OPERATOR_PASSWORD` | **required** for `operator create` | The first operator's password. Read only by `ianua operator create --email <address>`, and refused by `serve`, `install` and `demo`: a password left in a server's environment outlives the one run that needed it. The command makes nobody once any operator exists. |
+
+### Demo
+
+Read only by `ianua demo`. Unset, the demo's apps and model point at addresses under `example.com` that nothing answers, so the seeded routes, tools and provider are there but do nothing. The Halcyon Freight example in `examples/halcyon` sets all three.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `DEMO_UPSTREAM_URL` | `https://halcyon.example.com` | The backend every demo service forwards to. It must be in `UPSTREAM_NETWORKS` when it is a private address. |
+| `DEMO_MODEL_ENDPOINT` | `https://models.example.com/v1` | An OpenAI-compatible model server the demo's model provider points at, such as Ollama's `http://127.0.0.1:11434/v1`. A private address must be in `ALLOW_PRIVATE_MODEL_ENDPOINTS`. |
+| `DEMO_MODEL` | `qwen2.5:14b` | The model the demo's agents ask for there. |
+| `DEMO_OWNER_AUTHENTICATOR` | unset | The authenticator link the first run set up for the owner and printed once. A later run with something to make signs the owner in with the code it shows; without it, such a run is refused. Never printed. |
+
+The first run seeds where people sign in to each tenant's apps only once that tenant's setup is done, which a server's worker runs. Run `ianua demo` again after the server has started, and it seeds what waited.
 
 ## Logging
 
@@ -261,7 +274,7 @@ Give the bucket a lifecycle rule that aborts unfinished multipart uploads after 
 | `OIDC_PROVIDER_TIMEOUT_SECONDS` | `10` | One call to an identity provider. |
 | `OIDC_PROVIDER_CA_FILE` | unset | A PEM certificate authority trusted instead of public roots for all OIDC discovery, key and token requests. Use for deployments whose identity providers use a private authority. An unreadable or invalid file stops API startup. Hostname verification and upstream network screening remain enforced. |
 | `SAML_METADATA_CA_FILE` | unset | A PEM certificate authority trusted instead of public roots when a SAML connection's metadata is fetched from its address. Use for identity providers that publish their metadata under a private authority. An unreadable or invalid file stops startup. Hostname verification and upstream network screening remain enforced. |
-| `OUTBOUND_DELIVERY_CA_FILE` | unset | A PEM certificate authority trusted beside the public roots for webhooks, signal pushes, audit streams, message pushes, notification destinations and integrations, with names looked up through `DNS_RESOLVERS`. For a test deployment that proves what an outside receiver gets. Hostname verification and upstream network screening remain enforced, so a private address is reached only where `UPSTREAM_NETWORKS` lists it. An unreadable or invalid file stops startup, and setting it when `APP_ENV` is production stops startup. Unset leaves these calls on the public roots and the host's resolvers. |
+| `OUTBOUND_DELIVERY_CA_FILE` | unset | A PEM certificate authority trusted beside the public roots for webhooks, signal pushes, audit streams, message pushes, notification destinations, integrations and agents' tool calls to the gateway, with names looked up through `DNS_RESOLVERS`. For a test deployment that proves what an outside receiver gets. Hostname verification and upstream network screening remain enforced, so a private address is reached only where `UPSTREAM_NETWORKS` lists it. An unreadable or invalid file stops startup, and setting it when `APP_ENV` is production stops startup. Unset leaves these calls on the public roots and the host's resolvers. |
 | `WORKFLOW_HTTP_TIMEOUT_SECONDS` | `10` | One call of a workflow's HTTP request step. |
 | `WORKFLOW_HTTP_MAX_ANSWER_BYTES` | `349000` | The most of an answer that step reads, at most 349000, so its text fits in the workflow's data. |
 | `WORKFLOW_HTTP_DATA_CEILING` | `internal` | The most sensitive data that step may send: `public`, `internal`, `confidential` or `restricted`. An answer counts as that sensitive, since it may echo what it was sent. |

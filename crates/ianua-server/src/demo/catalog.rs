@@ -1,24 +1,27 @@
-//! What the demonstration organization holds: a logistics company with
-//! three tenants, the people in each and the teams they work in, the roles
-//! those teams carry, a few services behind routes, a webhook, a model
-//! provider and two agents, and a place its notifications are posted.
+//! What the demonstration organization holds: Halcyon Freight, a freight
+//! forwarder with three tenants, the people in each and the teams they
+//! work in, the roles those teams carry, its internal apps behind routes,
+//! the tools its agents call them through, a webhook, a model provider and
+//! two agents, and a place its notifications are posted.
 //!
 //! Fixed, never drawn at random, so a second run finds everything the
-//! first made by name. Every address is under `example.com`, which no mail
-//! or web request can reach.
+//! first made by name. Every person's address is under `example.com`,
+//! which no mail can reach. Where the apps and the model are is a setting
+//! ([`DemoConfig`](crate::config::demo::DemoConfig)).
 
 use ianua_domain::domains::authorization::permission::{
-    AgentAction, RoutingAction, SystemPermission, UserAction,
+    AgentAction, DataAccessAction, RoutingAction, SystemPermission, UserAction, WorkflowAction,
 };
+use ianua_domain::types::ActionClass;
 
 /// The organization's name; its slug is made from it.
-pub(super) const ORGANIZATION: &str = "Northwind Logistics";
+pub(super) const ORGANIZATION: &str = "Halcyon Freight";
 
 /// The slug the install use case makes from [`ORGANIZATION`].
-pub(super) const ORGANIZATION_SLUG: &str = "northwind-logistics";
+pub(super) const ORGANIZATION_SLUG: &str = "halcyon-freight";
 
 /// The owner's address, which is also how they sign in.
-pub(super) const OWNER_EMAIL: &str = "olivia.hart@northwind.example.com";
+pub(super) const OWNER_EMAIL: &str = "olivia.hart@halcyon.example.com";
 
 /// The owner's name.
 pub(super) const OWNER_NAME: &str = "Olivia Hart";
@@ -28,7 +31,7 @@ pub(super) const OWNER_NAME: &str = "Olivia Hart";
 pub(super) const PASSWORD: &str = "Harbor-Lantern-4417";
 
 /// The domain every demo person's address is under.
-pub(super) const MAIL_DOMAIN: &str = "northwind.example.com";
+pub(super) const MAIL_DOMAIN: &str = "halcyon.example.com";
 
 /// What the seeder says it is, in every record it leaves.
 pub(super) const USER_AGENT: &str = "ianua demo seeder";
@@ -72,9 +75,47 @@ pub(super) const TENANTS: [TenantSeed; 3] = [
 pub(super) struct RoleSeed {
     /// Its name, which the starting roles do not use.
     pub(super) name: &'static str,
-    /// What it grants.
+    /// What it grants in the platform.
     pub(super) permissions: &'static [SystemPermission],
+    /// What it grants in Halcyon's own apps, as `resource:action`.
+    pub(super) app_permissions: &'static [AppPermission],
 }
+
+/// A permission Halcyon's apps define, which a route can ask for.
+#[derive(Clone, Copy)]
+pub(super) struct AppPermission {
+    /// What it is about, such as `refunds`.
+    pub(super) resource: &'static str,
+    /// What it lets one do there, such as `issue`.
+    pub(super) action: &'static str,
+}
+
+/// Issuing a refund, which only Operations may do.
+pub(super) const ISSUE_REFUNDS: AppPermission = AppPermission {
+    resource: "refunds",
+    action: "issue",
+};
+
+/// A kind of thing in Halcyon's apps that permissions are about, declared
+/// in the tenant's catalogue before any role may grant an action on it.
+pub(super) struct ResourceSeed {
+    /// The key permissions name it by, such as `refunds`.
+    pub(super) key: &'static str,
+    /// The name an administrator sees.
+    pub(super) name: &'static str,
+    /// What it is.
+    pub(super) description: &'static str,
+    /// Its actions: each key, and the name an administrator sees.
+    pub(super) actions: &'static [(&'static str, &'static str)],
+}
+
+/// The kinds of thing Halcyon's permissions are about.
+pub(super) const RESOURCES: [ResourceSeed; 1] = [ResourceSeed {
+    key: ISSUE_REFUNDS.resource,
+    name: "Refunds",
+    description: "Money paid back to a customer against an order",
+    actions: &[(ISSUE_REFUNDS.action, "Issue refunds")],
+}];
 
 /// The roles, one for each team in [`TEAMS`], in the same order.
 pub(super) const ROLES: [RoleSeed; 4] = [
@@ -84,7 +125,10 @@ pub(super) const ROLES: [RoleSeed; 4] = [
             SystemPermission::ManageUsers,
             SystemPermission::ManageRoles,
             SystemPermission::ViewAuditLog,
+            SystemPermission::ManageAgents,
+            SystemPermission::Agents(AgentAction::Approve),
         ],
+        app_permissions: &[ISSUE_REFUNDS],
     },
     RoleSeed {
         name: "Developer",
@@ -94,6 +138,7 @@ pub(super) const ROLES: [RoleSeed; 4] = [
             SystemPermission::ManageAgents,
             SystemPermission::ViewMetrics,
         ],
+        app_permissions: &[],
     },
     RoleSeed {
         name: "Support",
@@ -102,6 +147,7 @@ pub(super) const ROLES: [RoleSeed; 4] = [
             SystemPermission::Routing(RoutingAction::View),
             SystemPermission::ViewAuditLog,
         ],
+        app_permissions: &[],
     },
     RoleSeed {
         name: "Auditor",
@@ -109,7 +155,11 @@ pub(super) const ROLES: [RoleSeed; 4] = [
             SystemPermission::ViewAuditLog,
             SystemPermission::ExportAuditLog,
             SystemPermission::Agents(AgentAction::View),
+            SystemPermission::Agents(AgentAction::Approve),
+            SystemPermission::Workflows(WorkflowAction::Approve),
+            SystemPermission::Data(DataAccessAction::Confidential),
         ],
+        app_permissions: &[],
     },
 ];
 
@@ -162,13 +212,11 @@ const PEOPLE: &[PersonSeed] = &[
     person("Nora", "Berg", 1),
 ];
 
-/// A backend the tenant's routes forward to, and the route in front of
-/// it.
+/// One of Halcyon's apps as the tenant's routing holds it: the service
+/// forwarding to the backend, and the route in front of it.
 pub(super) struct ServiceSeed {
     /// The service's name.
     pub(super) name: &'static str,
-    /// Where it is reached.
-    pub(super) url: &'static str,
     /// The audience a token must name to sign in on its route.
     pub(super) audience: &'static str,
     /// The route's name.
@@ -177,33 +225,157 @@ pub(super) struct ServiceSeed {
     pub(super) path: &'static str,
     /// The route's place among the others, lower first.
     pub(super) priority: u16,
+    /// What a request on the route does, which an agent run's purpose and
+    /// approvals are judged by.
+    pub(super) action: ActionClass,
+    /// The permission a caller must hold, or none for anyone signed in.
+    pub(super) requires: Option<AppPermission>,
 }
 
-/// The services, each behind one route.
-pub(super) const SERVICES: [ServiceSeed; 3] = [
+/// Halcyon's apps, each behind one route, all served by one backend.
+pub(super) const SERVICES: [ServiceSeed; 7] = [
     ServiceSeed {
         name: "Orders",
-        url: "https://orders.example.com",
         audience: "orders-api",
-        route: "Orders API",
+        route: "Orders",
         path: "/api/orders/*",
         priority: 10,
+        action: ActionClass::Read,
+        requires: None,
+    },
+    ServiceSeed {
+        name: "Shipments",
+        audience: "shipments-api",
+        route: "Shipments",
+        path: "/api/shipments/*",
+        priority: 20,
+        action: ActionClass::Read,
+        requires: None,
     },
     ServiceSeed {
         name: "Customers",
-        url: "https://customers.example.com",
         audience: "customers-api",
-        route: "Customers API",
+        route: "Customers",
         path: "/api/customers/*",
-        priority: 20,
+        priority: 30,
+        action: ActionClass::Read,
+        requires: None,
+    },
+    ServiceSeed {
+        name: "Customer Notices",
+        audience: "notices-api",
+        route: "Customer Notices",
+        path: "/api/shipments/{id}/notify-customer",
+        priority: 15,
+        action: ActionClass::Communicate,
+        requires: None,
+    },
+    ServiceSeed {
+        name: "Invoices",
+        audience: "invoices-api",
+        route: "Invoices",
+        path: "/api/invoices/*",
+        priority: 50,
+        action: ActionClass::Write,
+        requires: None,
+    },
+    ServiceSeed {
+        name: "Refunds",
+        audience: "refunds-api",
+        route: "Refunds",
+        path: "/api/refunds/*",
+        priority: 60,
+        action: ActionClass::Financial,
+        requires: Some(ISSUE_REFUNDS),
     },
     ServiceSeed {
         name: "Reports",
-        url: "https://reports.example.com",
         audience: "reports",
         route: "Reports",
         path: "/reports/*",
-        priority: 30,
+        priority: 70,
+        action: ActionClass::Read,
+        requires: None,
+    },
+];
+
+/// The app people sign in through, by its name in [`SERVICES`]. Every
+/// other app accepts its sign-in on the same host.
+pub(super) const SIGN_IN_SERVICE: &str = "Orders";
+
+/// A tool Halcyon's agents call one of its apps through.
+pub(super) struct ToolSeed {
+    /// The name the model calls it by.
+    pub(super) name: &'static str,
+    /// What the model is told it does.
+    pub(super) description: &'static str,
+    /// The HTTP method it calls with.
+    pub(super) method: &'static str,
+    /// The path it calls, each `{part}` filled from the model's arguments.
+    pub(super) path: &'static str,
+    /// The JSON schema of the arguments.
+    pub(super) schema: &'static str,
+    /// The route it calls, by its name in [`SERVICES`].
+    pub(super) route: &'static str,
+}
+
+/// The tools, registered in the first tenant, where the agents work.
+pub(super) const TOOLS: [ToolSeed; 7] = [
+    ToolSeed {
+        name: "list_shipments",
+        description: "Lists shipments. Pass status \"delayed\" to see only the late ones, each with the reason and the new arrival estimate.",
+        method: "GET",
+        path: "/api/shipments",
+        schema: r#"{"type":"object","properties":{"status":{"type":"string","enum":["delayed","in_transit","delivered"]}},"additionalProperties":false}"#,
+        route: "Shipments",
+    },
+    ToolSeed {
+        name: "get_shipment",
+        description: "Reads one shipment by its id, such as SH-1042: its order, customer, lane, status, delay reason and estimate.",
+        method: "GET",
+        path: "/api/shipments/{id}",
+        schema: r#"{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}"#,
+        route: "Shipments",
+    },
+    ToolSeed {
+        name: "get_order",
+        description: "Reads one order by its id, such as HF-24817: its customer, lane, amount in EUR and status.",
+        method: "GET",
+        path: "/api/orders/{id}",
+        schema: r#"{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}"#,
+        route: "Orders",
+    },
+    ToolSeed {
+        name: "get_customer",
+        description: "Reads one customer by its id: company, contact person, country and account tier.",
+        method: "GET",
+        path: "/api/customers/{id}",
+        schema: r#"{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}"#,
+        route: "Customers",
+    },
+    ToolSeed {
+        name: "send_customer_notice",
+        description: "Sends the customer of a shipment a short notice. Be honest about the delay and its reason, give the new estimate, and keep it under 600 characters.",
+        method: "POST",
+        path: "/api/shipments/{id}/notify-customer",
+        schema: r#"{"type":"object","properties":{"id":{"type":"string","description":"The shipment's id, such as SH-7301"},"message":{"type":"string","maxLength":1000}},"required":["id","message"],"additionalProperties":false}"#,
+        route: "Customer Notices",
+    },
+    ToolSeed {
+        name: "draft_invoice",
+        description: "Drafts the invoice for a delivered order, with VAT for the customer's country. Drafting sends nothing.",
+        method: "POST",
+        path: "/api/invoices/drafts",
+        schema: r#"{"type":"object","properties":{"order_id":{"type":"string"}},"required":["order_id"],"additionalProperties":false}"#,
+        route: "Invoices",
+    },
+    ToolSeed {
+        name: "issue_refund",
+        description: "Refunds part or all of an order to the customer, in EUR, with the reason. Moves money.",
+        method: "POST",
+        path: "/api/refunds",
+        schema: r#"{"type":"object","properties":{"order_id":{"type":"string"},"amount_eur":{"type":"number","exclusiveMinimum":0},"reason":{"type":"string"}},"required":["order_id","amount_eur","reason"],"additionalProperties":false}"#,
+        route: "Refunds",
     },
 ];
 
@@ -217,25 +389,16 @@ pub(super) const WEBHOOK_BASE: &str = "https://hooks.example.com/ianua";
 pub(super) const WEBHOOK_DESCRIPTION: &str =
     "Tells the warehouse system about new people and roles";
 
-/// The model provider agents run on.
-pub(super) struct ProviderSeed {
-    /// The display label used when connecting the demo model endpoint.
-    pub(super) name: &'static str,
-    /// Where it answers.
-    pub(super) endpoint: &'static str,
-    /// The model asked for.
-    pub(super) model: &'static str,
-    /// Its key, made up: the connect use case seals it for its place.
-    pub(super) key: &'static str,
-}
+/// The name of the model provider agents run on. Where it is and which
+/// model it serves are settings.
+pub(super) const PROVIDER: &str = "Halcyon Models";
 
-/// The model provider.
-pub(super) const PROVIDER: ProviderSeed = ProviderSeed {
-    name: "Northwind Models",
-    endpoint: "https://models.example.com/v1",
-    model: "llama-3.1-70b-instruct",
-    key: "demo-model-key-not-a-real-one",
-};
+/// What the provider is priced at per million tokens sent and written, in
+/// millionths of a euro: what a hosted model of its kind charges, so a
+/// run's spending and its cap read as they would there, though a model on
+/// the company's own machine costs nothing per call.
+pub(super) const PRICE_IN_MICROS: u64 = 3_000_000;
+pub(super) const PRICE_OUT_MICROS: u64 = 15_000_000;
 
 /// An agent of the tenant.
 pub(super) struct AgentSeed {
@@ -249,13 +412,46 @@ pub(super) struct AgentSeed {
 pub(super) const AGENTS: [AgentSeed; 2] = [
     AgentSeed {
         name: "Shipment Tracker",
-        description: "Answers where a shipment is and when it lands",
+        description: "Finds late shipments and tells each customer why and when",
     },
     AgentSeed {
         name: "Invoice Assistant",
-        description: "Drafts invoices from delivered orders",
+        description: "Drafts invoices from delivered orders and proposes refunds",
     },
 ];
+
+/// The colleagues who co-sign what agents and workflows wait on, in the
+/// first tenant: an agent's money movement needs two people, each with a
+/// fresh authenticator code, and neither may be the agent's owner or the
+/// person who delegated to it. Their addresses are made from these names
+/// as every person's is.
+pub(super) const APPROVERS: [ApproverSeed; 2] = [
+    ApproverSeed {
+        first: "aisha",
+        last: "rahman",
+    },
+    ApproverSeed {
+        first: "ethan",
+        last: "kowalski",
+    },
+];
+
+/// A colleague who co-signs, by the names their address is made from.
+#[derive(Clone, Copy)]
+pub(super) struct ApproverSeed {
+    /// Their first name, in lower case.
+    pub(super) first: &'static str,
+    /// Their last name, in lower case.
+    pub(super) last: &'static str,
+}
+
+impl ApproverSeed {
+    /// The first part of their address, `first.last`, which the report and
+    /// the presenter's tools name them by.
+    pub(super) fn handle(self) -> String {
+        format!("{}.{}", self.first, self.last)
+    }
+}
 
 /// The place the organization's notifications are posted.
 pub(super) const DESTINATION: &str = "Operations Webhook";
@@ -274,6 +470,22 @@ mod tests {
 
         assert_eq!(placed, PEOPLE.len());
         assert!(PEOPLE.iter().all(|person| person.team < TEAMS.len()));
+    }
+
+    /// Every tool calls a route the catalogue makes, and its schema reads
+    /// as a JSON object schema.
+    #[test]
+    fn every_tool_calls_a_known_route_with_a_readable_schema() {
+        for tool in &TOOLS {
+            assert!(
+                SERVICES.iter().any(|service| service.route == tool.route),
+                "{} calls {}",
+                tool.name,
+                tool.route
+            );
+            let schema: serde_json::Value = serde_json::from_str(tool.schema).unwrap();
+            assert_eq!(schema["type"], "object", "{}", tool.name);
+        }
     }
 
     /// Every demo role name differs from each tenant starting-role name.

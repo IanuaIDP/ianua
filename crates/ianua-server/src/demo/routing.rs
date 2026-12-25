@@ -1,9 +1,11 @@
 //! What a tenant's proxy answers: a pipeline, the services behind it and a
-//! route in front of each, every route asking its caller to be signed in.
+//! route in front of each, every route asking its caller to be signed in
+//! and some a permission of Halcyon's own.
 
 use ianua_app::listing::{Limit, PageRequest, SortOrder};
 use ianua_app::use_case::Command as _;
 use ianua_app::use_cases::routing::{routes, services};
+use ianua_domain::domains::authorization::permission::CustomPermission;
 use ianua_domain::domains::data_classification::level::DataClassLevel;
 use ianua_domain::domains::proxy::pipeline_status::PipelineStatus;
 use ianua_domain::domains::routing::backend::health_check::HealthCheckPolicy;
@@ -106,7 +108,7 @@ pub(super) async fn service(
     if let Some(found) = listed.items.iter().find(|service| service.name() == &name) {
         return Ok(Seed::Found(*found.id()));
     }
-    let request = service_request(name, seed)?;
+    let request = service_request(name, seed, &seeder.demo.upstream)?;
     let acting = seeder.in_tenant(tenant).await?;
     let create = seeder.state.routing.create_service.as_ref();
     let id = seeder
@@ -118,12 +120,17 @@ pub(super) async fn service(
     Ok(Seed::Made(id))
 }
 
-/// Validates the catalogue's upstream and audience before any owner signs in.
-fn service_request(name: Label, seed: &ServiceSeed) -> Result<services::CreateRequest, DemoError> {
+/// The service `seed` names, forwarding to `backend`, its audience checked
+/// before any owner signs in.
+fn service_request(
+    name: Label,
+    seed: &ServiceSeed,
+    backend: &HttpUrl,
+) -> Result<services::CreateRequest, DemoError> {
     Ok(services::CreateRequest {
         name,
         upstream: Upstream::new(
-            HttpUrl::new(seed.url)?,
+            backend.clone(),
             UpstreamTimeout::seconds(UPSTREAM_TIMEOUT_SECS)?,
             HostHeader::Rewrite,
         )
@@ -174,7 +181,9 @@ pub(super) async fn route(
     Ok(Seed::Made(id))
 }
 
-/// Builds an authenticated route over the catalogue path and existing backend.
+/// The route `seed` names over its service, asking its caller to be signed
+/// in and to hold the permission the app requires, if any, and declaring
+/// what a request on it does.
 fn route_request(
     name: Label,
     seed: &ServiceSeed,
@@ -185,15 +194,26 @@ fn route_request(
         path_pattern: UrlPath::new(seed.path)?,
         methods: Vec::new(),
         service_id: placement.service,
-        policy: RoutePolicy::Authenticated,
+        policy: route_policy(seed)?,
         path_rewrite: PathRewrite::Keep,
         priority: seed.priority,
         hosts: RouteHosts::Any,
         pipeline_id: placement.pipeline,
         data_class: DataClassLevel::Internal,
-        action_class: DeclaredAction::Undeclared,
+        action_class: DeclaredAction::Declared(seed.action),
         reach: RouteReach::Fixed,
         parameter_rules: Vec::new(),
         conditions: RouteConditions::default(),
     })
+}
+
+/// What the route asks of its caller: the permission the app requires, or
+/// only to be signed in.
+fn route_policy(seed: &ServiceSeed) -> Result<RoutePolicy, DemoError> {
+    let Some(permission) = seed.requires else {
+        return Ok(RoutePolicy::Authenticated);
+    };
+    Ok(RoutePolicy::RequireCustomPermission(vec![
+        CustomPermission::new(permission.resource, permission.action)?,
+    ]))
 }

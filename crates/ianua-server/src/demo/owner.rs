@@ -4,6 +4,8 @@
 //! their password the first time anything else is to be made, setting up
 //! the authenticator app that sign-in owes.
 
+use std::time::{Duration, Instant};
+
 use ianua_api::state::{ApiState, Deps};
 use ianua_app::auditor::RequestAuditor;
 use ianua_app::services::authentication::sign_in_gate::ClientOrigin;
@@ -12,8 +14,8 @@ use ianua_app::use_case::Command as _;
 use ianua_app::use_cases::authentication::mfa::SetupProof;
 use ianua_app::use_cases::onboarding::founding::SetupToken;
 use ianua_app::use_cases::onboarding::{InstallRequest, Installation};
-use ianua_app::use_cases::organization::mfa::OrgConfirmRequest;
 use ianua_app::use_cases::organization::mfa::setter::{MemberFactorSetter, PendingMemberSession};
+use ianua_app::use_cases::organization::mfa::{OrgConfirmRequest, OrgVerifyRequest};
 use ianua_app::use_cases::organization::sign_in::{
     LandedTenant, OrgLoginOutcome, OrgLoginSuccess, OrgPasswordLoginRequest, OrganizationChoice,
 };
@@ -22,6 +24,7 @@ use ianua_domain::domains::organization::access::session::SessionPlace;
 use ianua_domain::domains::organization::lifecycle::Organization;
 use ianua_domain::shared::clock;
 use ianua_domain::shared::config::DomainLimits;
+use ianua_domain::shared::errors::DomainError;
 use ianua_domain::shared::security::secret::Secret;
 use ianua_domain::types::{
     DisplayName, Email, Fact, OrgUserId, OrganizationId, OtpauthUrl, SessionId, TenantSlug,
@@ -42,6 +45,43 @@ pub(super) struct Owner {
     /// The link of the authenticator app set up as they signed in, to show
     /// once, or none when the sign-in owed none.
     pub(super) authenticator: Option<OtpauthUrl>,
+    /// The last authenticator code this run gave for them, which the
+    /// platform takes only once.
+    pub(super) last_code: Option<Secret>,
+}
+
+/// The longest a fresh code is waited for: one authenticator step, and a
+/// little more.
+const NEXT_CODE_WAIT: Duration = Duration::from_secs(35);
+
+/// The code the app at `link` shows once it shows one `owner` has not
+/// given yet, kept as their last.
+///
+/// # Errors
+///
+/// [`DemoError::Authenticator`] when no code can be read from the app, or
+/// none new appears within a step.
+pub(super) async fn fresh_code(owner: &mut Owner, link: &OtpauthUrl) -> Result<Secret, DemoError> {
+    let started = Instant::now();
+    loop {
+        let code = TotpMfaVerifier
+            .shown_code(link, clock::now())
+            .map_err(DemoError::Authenticator)?;
+        let given = owner
+            .last_code
+            .as_ref()
+            .is_some_and(|last| last.expose() == code.expose());
+        if !given {
+            owner.last_code = Some(Secret::new(code.expose()));
+            return Ok(code);
+        }
+        if started.elapsed() > NEXT_CODE_WAIT {
+            return Err(DemoError::Authenticator(DomainError::infra_msg(
+                "the authenticator showed no new code within a step",
+            )));
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
 }
 
 /// The session the owner acts through, and where it works. Moving into
@@ -158,16 +198,45 @@ pub(super) async fn signed_in(seeder: &Seeder<'_>) -> Result<Owner, DemoError> {
             place: place_of(&success.tenant),
         },
         authenticator: None,
+        last_code: None,
     };
-    match success.second_factor {
-        SecondFactor::NotOwed => Ok(owner),
-        SecondFactor::Enrol => with_authenticator(seeder, owner).await,
-        SecondFactor::Verify | SecondFactor::ConfirmByEmail | SecondFactor::ConfirmThenEnrol => {
-            Err(DemoError::SignIn(
-                "asks for a second factor the seeder cannot give",
-            ))
-        }
+    match (success.second_factor, &seeder.demo.owner_authenticator) {
+        (SecondFactor::NotOwed, _) => Ok(owner),
+        (SecondFactor::Enrol, _) => with_authenticator(seeder, owner).await,
+        (SecondFactor::Verify, Some(link)) => verified(seeder, owner, link).await,
+        (SecondFactor::Verify, None) => Err(DemoError::SignIn(
+            "asks for the owner's authenticator code: set DEMO_OWNER_AUTHENTICATOR to the link the first run printed",
+        )),
+        (SecondFactor::ConfirmByEmail | SecondFactor::ConfirmThenEnrol, _) => Err(
+            DemoError::SignIn("asks for a second factor the seeder cannot give"),
+        ),
     }
+}
+
+/// `owner`, whose sign-in asks for their authenticator, once it is given
+/// the code the app at `link` shows now.
+async fn verified(
+    seeder: &Seeder<'_>,
+    mut owner: Owner,
+    link: &OtpauthUrl,
+) -> Result<Owner, DemoError> {
+    let code = fresh_code(&mut owner, link).await?;
+    let request = OrgVerifyRequest {
+        code: code.expose().to_owned(),
+    };
+    let pending = PendingMemberSession {
+        session_id: owner.session.id,
+        member: owner.member,
+    };
+    let auditor = RequestAuditor::system(seeder.adapters.event_dispatcher.clone());
+    let verify = seeder.state.organization.mfa.verify.as_ref();
+    seeder
+        .kept(
+            "the owner's authenticator code",
+            verify.execute(&pending, &auditor, request),
+        )
+        .await?;
+    Ok(owner)
 }
 
 /// The owner's sign-in through the password use case, which opened a
@@ -198,7 +267,7 @@ async fn password_sign_in(seeder: &Seeder<'_>) -> Result<Box<OrgLoginSuccess>, D
 
 /// `owner`, whose sign-in waits for an authenticator app, once one is set
 /// up and confirmed with the code it shows now, which lets the sign-in in.
-async fn with_authenticator(seeder: &Seeder<'_>, owner: Owner) -> Result<Owner, DemoError> {
+async fn with_authenticator(seeder: &Seeder<'_>, mut owner: Owner) -> Result<Owner, DemoError> {
     let mfa = &seeder.state.organization.mfa;
     let auditor = RequestAuditor::system(seeder.adapters.event_dispatcher.clone());
     let started = seeder
@@ -208,9 +277,7 @@ async fn with_authenticator(seeder: &Seeder<'_>, owner: Owner) -> Result<Owner, 
                 .execute(&waiting(&owner), &auditor, SetupProof::OwedBySignIn),
         )
         .await?;
-    let code = TotpMfaVerifier
-        .shown_code(&started.otpauth_uri, clock::now())
-        .map_err(DemoError::Authenticator)?;
+    let code = fresh_code(&mut owner, &started.otpauth_uri).await?;
     let request = OrgConfirmRequest {
         code: code.expose().to_owned(),
     };

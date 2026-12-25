@@ -72367,7 +72367,7 @@
             "items": {
               "type": "string"
             },
-            "description": "HTTP permissions as `domain:action` strings, such as `routing:view`."
+            "description": "Permissions as `domain:action` strings: the platform's own, such as\n`routing:view`, and the tenant's app permissions that its routes ask\nfor, such as `refunds:issue`. A name the platform knows is its own."
           },
           "mcp_prompts": {
             "type": "array",

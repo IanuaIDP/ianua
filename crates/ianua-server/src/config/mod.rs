@@ -11,6 +11,7 @@
 //! worker needs the owner's and the audit purge's logins, and an API node
 //! holds neither, nor the gateway's. No setting is read anywhere else.
 
+pub mod demo;
 pub mod deployment;
 pub mod installation;
 pub mod operator;
@@ -27,6 +28,7 @@ use ianua_boot::logging::LoggingConfig;
 use ianua_infra::namespace::Namespace;
 
 use crate::command::Command;
+use crate::config::demo::DemoConfig;
 use crate::config::deployment::{DeploymentConfig, Mode};
 use crate::config::installation::Installation;
 use crate::config::operator::FirstOperatorConfig;
@@ -103,6 +105,8 @@ pub struct Config {
     pub first_operator: Option<FirstOperatorConfig>,
     /// The organization `ianua install` makes, for that command alone.
     pub installation: Option<Installation>,
+    /// Where the demo's apps and model are, for `ianua demo` alone.
+    pub demo: Option<DemoConfig>,
 }
 
 impl Config {
@@ -332,6 +336,7 @@ impl<'a> ConfigReader<'a> {
             billing: BillingConfig::read(self.vars, &self.deployment.app_base_url)?,
             first_operator: FirstOperatorConfig::read(self.vars, self.command)?,
             installation: Installation::read(self.vars, self.command)?,
+            demo: DemoConfig::read(self.vars, self.command)?,
             deployment: self.deployment,
         })
     }

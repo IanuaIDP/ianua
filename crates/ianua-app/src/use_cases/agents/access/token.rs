@@ -35,11 +35,13 @@ pub(in crate::use_cases::agents::access) fn token_of(
     delegation: &Delegation<ResolvedTenant>,
     on_behalf: OnBehalf,
 ) -> Token {
-    let permissions = delegation
-        .granted()
+    let granted = delegation.granted();
+    let permissions = granted
         .http()
         .iter()
-        .filter_map(|right| PermissionName::new(right.to_string()).ok())
+        .map(ToString::to_string)
+        .chain(granted.app_permissions().iter().map(ToString::to_string))
+        .filter_map(|right| PermissionName::new(right).ok())
         .collect();
     Token {
         caller: Caller::Agent {

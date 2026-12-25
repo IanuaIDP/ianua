@@ -130,6 +130,7 @@ impl RunClients {
             agents.proxy_base_url.clone(),
             platform.outbound.upstream_networks.clone(),
             agents.tool_timeout,
+            &platform.outbound.deliveries,
         )
         .map_err(PlatformError::of("the tool invoker"))?;
         Ok(Self {

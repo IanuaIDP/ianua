@@ -1,6 +1,8 @@
 //! The demo seeder.
 
+use ianua_boot::env::Env;
 use ianua_server::command::Command;
+use ianua_server::config::demo::DemoConfig;
 use ianua_server::demo::{self, DemoError};
 use ianua_server::install;
 
@@ -8,7 +10,8 @@ use crate::support::Server;
 
 /// What the demo makes, each kind beside the record that says it was made:
 /// its table, the event, and how many of them the demo holds.
-const MADE: [(&str, &str, i64); 12] = [
+const MADE: [(&str, &str, i64); 15] = [
+    ("resource_types", "authorization.resource_type_declared", 3),
     ("tenants", "tenant.provisioned", 3),
     ("org_users", "organization.org_user_created", 1),
     ("org_mfa_enrollments", "organization.org_mfa_enrolled", 1),
@@ -16,8 +19,8 @@ const MADE: [(&str, &str, i64); 12] = [
     ("roles", "authorization.role_created", 12),
     ("groups", "authorization.group_created", 12),
     ("group_memberships", "authorization.group_member_added", 22),
-    ("services", "routing.service_created", 9),
-    ("routes", "routing.route_created", 9),
+    ("services", "routing.service_created", 21),
+    ("routes", "routing.route_created", 21),
     ("webhook_subscriptions", "webhooks.subscription_created", 3),
     ("agents", "agents.agent_created", 6),
     (
@@ -25,6 +28,20 @@ const MADE: [(&str, &str, i64); 12] = [
         "agents.model_provider_connected",
         3,
     ),
+    ("agent_tools", "agents.tool_registered", 7),
+    ("mfa_enrollments", "authentication.mfa_enrolled", 2),
+];
+
+/// Where the test's demo apps and model are: public addresses nobody
+/// answers, which seeding never calls. The test deployment allows no
+/// private upstream or model address.
+const DEMO_SETTINGS: [(&str, &str); 3] = [
+    ("DEMO_UPSTREAM_URL", "https://apps.halcyon.example.com"),
+    (
+        "DEMO_MODEL_ENDPOINT",
+        "https://models.halcyon.example.com/v1",
+    ),
+    ("DEMO_MODEL", "qwen2.5:7b"),
 ];
 
 /// The owner's sessions: the one their sign-in opened in the first tenant,
@@ -33,21 +50,35 @@ const MADE: [(&str, &str, i64); 12] = [
 const OWNER_SESSIONS: i64 = 3;
 
 async fn development() -> Server {
-    Server::start(&Command::Demo, &[]).await
+    Server::start(&Command::Demo, &DEMO_SETTINGS).await
+}
+
+/// Seeds `server` with the demo settings it was read with.
+async fn seeded(server: &Server) -> Result<demo::Seeded, DemoError> {
+    let settings = server
+        .config
+        .demo
+        .as_ref()
+        .expect("the test platform was read for the demo command");
+    demo::seed(&server.deps, settings).await
 }
 
 /// A developer seeds the demo. The organization, its tenants and
 /// everything in them are made; only the first tenant is found, made with
 /// the organization. The owner's sign-in set up their authenticator app,
-/// whose link the run hands back to show.
+/// whose link the run hands back to show. Every tenant has an address its
+/// apps are served under.
 #[tokio::test]
 async fn the_demo_seeds_its_organization() {
     let server = development().await;
 
-    let seeded = demo::seed(&server.deps).await.unwrap();
+    let seeded = seeded(&server).await.unwrap();
 
     let tally = seeded.tally;
     assert!(seeded.authenticator.is_some());
+    assert_eq!(seeded.approver_authenticators.len(), 2);
+    assert_eq!(seeded.addresses.len(), 3);
+    assert_eq!(seeded.addresses[0].tenant.as_str(), "production");
     assert!(tally.made > 0);
     assert_eq!(tally.found, 1);
     assert_eq!(server.rows("organizations").await, 1);
@@ -64,13 +95,26 @@ async fn the_demo_seeds_its_organization() {
 #[tokio::test]
 async fn seeding_again_adds_nothing() {
     let server = development().await;
-    let first = demo::seed(&server.deps).await.unwrap().tally;
+    let first = seeded(&server).await.unwrap();
     let trail = server.trail().await;
 
-    let seeded = demo::seed(&server.deps).await.unwrap();
+    let again = seeded(&server).await.unwrap();
 
-    let again = seeded.tally;
-    assert!(seeded.authenticator.is_none());
+    assert!(again.authenticator.is_none());
+    assert!(again.approver_authenticators.is_empty());
+    assert_eq!(
+        again
+            .addresses
+            .iter()
+            .map(|address| address.label.as_str())
+            .collect::<Vec<_>>(),
+        first
+            .addresses
+            .iter()
+            .map(|address| address.label.as_str())
+            .collect::<Vec<_>>(),
+    );
+    let (first, again) = (first.tally, again.tally);
     assert_eq!(again.made, 0);
     assert_eq!(again.found, first.made + first.found);
     assert_eq!(server.trail().await, trail);
@@ -87,7 +131,7 @@ async fn seeding_again_adds_nothing() {
 async fn every_row_the_demo_made_is_on_the_trail() {
     let server = development().await;
 
-    demo::seed(&server.deps).await.unwrap();
+    seeded(&server).await.unwrap();
 
     for (table, event, _) in MADE {
         assert_eq!(
@@ -127,7 +171,11 @@ async fn the_demo_beside_another_organization_makes_nothing() {
     install::install(&server.deps, installation).await.unwrap();
     let trail = server.trail().await;
 
-    let refused = demo::seed(&server.deps).await;
+    let demo_settings = DemoConfig::read(&Env::of(DEMO_SETTINGS), &Command::Demo)
+        .unwrap()
+        .expect("read for the demo command");
+
+    let refused = demo::seed(&server.deps, &demo_settings).await;
 
     assert!(matches!(refused, Err(DemoError::Occupied)));
     assert_eq!(server.rows("organizations").await, 1);

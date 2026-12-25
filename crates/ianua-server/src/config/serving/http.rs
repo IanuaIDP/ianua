@@ -70,8 +70,9 @@ pub struct HttpConfig {
     pub saml_metadata_authority: Option<PathBuf>,
     /// `OUTBOUND_DELIVERY_CA_FILE`: a PEM authority trusted beside the
     /// public roots for webhooks, signal pushes, audit streams, message
-    /// pushes, notification destinations and integrations, with names
-    /// looked up through `DNS_RESOLVERS`. Refused in production.
+    /// pushes, notification destinations, integrations and agents' tool
+    /// calls to the gateway, with names looked up through `DNS_RESOLVERS`.
+    /// Refused in production.
     pub delivery_authority: Option<PathBuf>,
     /// `GEOIP_DB_PATH`: the MaxMind City database for sign-in risk by
     /// country; none reads no country.

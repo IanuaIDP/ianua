@@ -71,8 +71,9 @@ pub struct HeldBy {
 }
 
 impl HeldBy {
-    /// What the acting person may delegate from standing rights, excluding break-glass.
-    /// Messaging rights cover every tenant topic; resources are intersected with `wanted`.
+    /// What the acting person may delegate from standing rights, excluding break-glass,
+    /// their app permissions included. Messaging rights cover every tenant topic;
+    /// resources are intersected with `wanted`.
     /// Agent admins keep wanted tool patterns matching the registry. Others get only
     /// named registered tools they hold and a wanted pattern matches. With no wanted tools,
     /// the MCP grant stays unchanged; MCP resources and prompts otherwise pass through.
@@ -143,6 +144,7 @@ pub(super) fn ceiling_from<T: TenantScope>(
 ) -> CapabilitySet {
     let system = standing.system();
     CapabilitySet::new(system.to_vec(), topics_for(system))
+        .with_app_permissions(standing.custom().to_vec())
         .with_resources(resources_held(wanted.resources(), held))
         .with_mcp(mcp_ceiling(standing, wanted.mcp(), held, registry))
 }
@@ -257,7 +259,9 @@ mod tests {
     use crate::domains::agents::execution::tool::ToolMethod;
     use crate::domains::agents::execution::tool::tests::fixtures::{MANAGE, holding, registered};
     use crate::domains::agents::identity::agent::tests::fixtures::{agent_of, ann, sam};
-    use crate::domains::authorization::permission::{AgentAction, MessagingAction, RoutingAction};
+    use crate::domains::authorization::permission::{
+        AgentAction, CustomPermission, MessagingAction, RoutingAction,
+    };
     use crate::domains::data_classification::level::DataClassLevel;
     use crate::isolation::scope::ResolvedTenant;
     use crate::types::{ActionClass, DeclaredAction, Human, Seconds};
@@ -314,6 +318,31 @@ mod tests {
             .iter()
             .map(|tool| tool.pattern().as_str())
             .collect()
+    }
+
+    /// Liam may issue refunds, so the app permission is in what he may hand
+    /// to his agent; someone holding no app permission hands on none.
+    #[test]
+    fn the_ceiling_holds_the_persons_app_permissions() {
+        let liam = ann();
+        let refunds = [CustomPermission::new("refunds", "issue").unwrap()];
+        let none: [AgentTool<ResolvedTenant>; 0] = [];
+
+        let with = ceiling_from(
+            HeldByGranter::assumed(&DELEGATE, &refunds),
+            &CapabilitySet::empty(),
+            &answered_for(&liam, Vec::new()),
+            &none,
+        );
+        let without = ceiling_from(
+            HeldByGranter::assumed(&DELEGATE, &[]),
+            &CapabilitySet::empty(),
+            &answered_for(&liam, Vec::new()),
+            &none,
+        );
+
+        assert_eq!(with.app_permissions(), refunds);
+        assert!(without.app_permissions().is_empty());
     }
 
     /// Route-viewing rights contribute no messaging topics to a caller's

@@ -2,7 +2,9 @@
 
 use crate::domains::authorization::authority::TenantAccess;
 use crate::domains::authorization::group::{Group, GroupMembership};
-use crate::domains::authorization::permission::{DataAccessAction, SystemPermission};
+use crate::domains::authorization::permission::{
+    CustomPermission, DataAccessAction, SystemPermission,
+};
 use crate::domains::authorization::role::{DefaultAssignment, NewRole, Role, RoleAssignment};
 use crate::domains::authorization::stewardship::TenantGrants;
 use crate::domains::consumers::authority::ConsumerAuthority;
@@ -112,7 +114,17 @@ impl ConsumerRecords {
 
     /// Acme, where `principal` holds one role granting `system`.
     pub(crate) fn where_holding(principal: PrincipalRef, system: &[SystemPermission]) -> Self {
-        let role = role_granting(system);
+        Self::where_holding_apps(principal, system, &[])
+    }
+
+    /// Acme, where `principal` holds one role granting `system` and the app
+    /// permissions `app`.
+    pub(crate) fn where_holding_apps(
+        principal: PrincipalRef,
+        system: &[SystemPermission],
+        app: &[CustomPermission],
+    ) -> Self {
+        let role = role_granting(system, app);
         let assignment =
             RoleAssignment::create(principal, &role, anyone_holding(SystemPermission::all()))
                 .unwrap();
@@ -126,7 +138,7 @@ impl ConsumerRecords {
     /// holds, for an organization grant to name.
     pub(crate) fn unassigned(system: &[SystemPermission]) -> Self {
         Self {
-            roles: vec![role_granting(system)],
+            roles: vec![role_granting(system, &[])],
             assignments: Vec::new(),
         }
     }
@@ -152,13 +164,13 @@ impl ConsumerRecords {
     }
 }
 
-/// A role of Acme granting `system`.
-fn role_granting(system: &[SystemPermission]) -> Role<ResolvedTenant> {
+/// A role of Acme granting `system` and the app permissions `app`.
+fn role_granting(system: &[SystemPermission], app: &[CustomPermission]) -> Role<ResolvedTenant> {
     Role::provisioned(NewRole {
         id: RoleId::new(),
         name: label("integration"),
         system_permissions: system.to_vec(),
-        custom_permissions: Vec::new(),
+        custom_permissions: app.to_vec(),
         assignment: DefaultAssignment::Manual,
     })
 }

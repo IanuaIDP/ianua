@@ -60,7 +60,8 @@ pub struct Outbound {
     /// For tenants' model endpoints: `ALLOW_PRIVATE_MODEL_ENDPOINTS`.
     pub model_networks: UpstreamNetworks,
     /// How webhooks, signal pushes, audit streams, message pushes,
-    /// notification destinations and integrations reach their addresses:
+    /// notification destinations, integrations and agents' tool calls
+    /// reach their addresses:
     /// `OUTBOUND_DELIVERY_CA_FILE` and `DNS_RESOLVERS` when the file is
     /// set, the host's lookup and public roots otherwise.
     pub deliveries: DeliveryReach,

@@ -115,11 +115,14 @@ Only a person starts a chain, and only from what they hold. The person and what 
 | Part | What the person may grant from |
 |---|---|
 | Built-in permissions | Their standing rights, without what a break-glass grant adds |
+| App permissions | The tenant's own permissions their roles give, such as `refunds:issue`, which an app's route may ask for |
 | Topics | Every topic of the tenant when they hold any messaging permission, otherwise none |
 | Resources | Those the relationship graph says they hold. An answer about another person is refused. |
 | MCP tools | Someone who may manage agents keeps each asked-for pattern that matches a registered tool. Anyone else hands on, by name, only the registered tools they were given use of. |
 
 Sam was given use of `stripe_charge` and asks to hand his agent `stripe_*`. He hands on `stripe_charge` alone, never `stripe_refund` or a tool registered tomorrow.
+
+Liam may issue refunds through his role, so he can hand his agent `refunds:issue`, and its calls pass a refunds route that asks for it. Mateo cannot, since he does not hold it. At the gateway the agent holds an app permission only while its token names it and Liam still holds it. A grant names app permissions in the same `http` list as built-in ones: a name the platform knows is its own, and any other `resource:action` is the tenant's.
 
 A child is passed on by the agent holding the delegation, or by a person speaking for it: its owner, or someone allowed to delegate to agents. Either way the child's delegator is the holding agent, never the person, so the child stays inside its parent and is revoked with it.
 

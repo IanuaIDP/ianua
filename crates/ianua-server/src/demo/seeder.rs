@@ -17,6 +17,7 @@ use ianua_api::state::{ApiState, Deps};
 use ianua_app::auditor::RequestAuditor;
 use ianua_app::context::{CallerContext, CallerIdentity, Credential, OrgCaller, OrgCredential};
 use ianua_app::error::AppError;
+use ianua_app::services::authentication::fresh_proof::ReenteredProof;
 use ianua_app::services::kept_together::kept_together;
 use ianua_app::tenancy::ScopedTenant;
 use ianua_app::use_case::Command as _;
@@ -26,9 +27,11 @@ use ianua_domain::domains::audit::builder::AuditContext;
 use ianua_domain::domains::organization::access::session::SessionPlace;
 use ianua_domain::domains::organization::billing::plan::PlanLimits;
 use ianua_domain::shared::config::DomainLimits;
+use ianua_domain::shared::security::secret::Secret;
 use ianua_domain::types::{OrgUserId, OrganizationId, OtpauthUrl, TenantId, TenantSlug, UserAgent};
 use tokio::sync::{Mutex, MutexGuard, OnceCell};
 
+use crate::config::demo::DemoConfig;
 use crate::demo::owner::{self, Owner, OwnerSession};
 use crate::demo::{DemoError, catalog};
 
@@ -81,16 +84,25 @@ pub(super) enum Seed<T> {
     Found(T),
 }
 
-/// How many pieces a run made, and how many it found there already.
+/// How many pieces a run made, how many it found there already, and how
+/// many tenants it left for a later run.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Tally {
     /// Made by this run.
     pub made: u32,
     /// Found there already.
     pub found: u32,
+    /// Tenants whose app sign-in waits for their setup, which a server's
+    /// worker runs; the next run seeds it.
+    pub waiting: u32,
 }
 
 impl Tally {
+    /// Counts a tenant left for a later run.
+    pub(super) fn wait(&mut self) {
+        self.waiting += 1;
+    }
+
     /// Counts `seed`, and answers what it holds.
     pub(super) fn count<T>(&mut self, seed: Seed<T>) -> T {
         match seed {
@@ -118,6 +130,8 @@ pub(super) struct Seeder<'a> {
     pub(super) organization: DemoOrganization,
     /// What the seeder says it is, in every record it leaves.
     pub(super) user_agent: UserAgent,
+    /// Where the demo's apps and model are.
+    pub(super) demo: &'a DemoConfig,
     /// Moves the owner's session from tenant to tenant, as the dashboard's
     /// tenant switch does.
     switch: SwitchOrgTenantUseCase,
@@ -126,7 +140,7 @@ pub(super) struct Seeder<'a> {
 
 impl<'a> Seeder<'a> {
     /// A seeder of `organization` through the use cases `state` holds,
-    /// which `deps` built.
+    /// which `deps` built, its apps and model where `demo` says.
     ///
     /// # Errors
     ///
@@ -135,6 +149,7 @@ impl<'a> Seeder<'a> {
         deps: &'a Deps,
         state: ApiState,
         organization: DemoOrganization,
+        demo: &'a DemoConfig,
     ) -> Result<Self, DemoError> {
         Ok(Self {
             state,
@@ -142,6 +157,7 @@ impl<'a> Seeder<'a> {
             settings: &deps.settings,
             organization,
             user_agent: UserAgent::new(catalog::USER_AGENT)?,
+            demo,
             switch: tenant_switch(&deps.adapters),
             owner: OnceCell::new(),
         })
@@ -250,6 +266,31 @@ impl<'a> Seeder<'a> {
             .get_or_try_init(|| async { owner::signed_in(self).await.map(Mutex::new) })
             .await?;
         Ok(owner.lock().await)
+    }
+
+    /// What the owner types again to prove it is them before a change that
+    /// asks for it: their password and a code their authenticator shows,
+    /// one they have not given this run.
+    ///
+    /// # Errors
+    ///
+    /// As [`owner::signed_in`], the first time; [`DemoError::SignIn`] when
+    /// no authenticator of theirs is known, and
+    /// [`DemoError::Authenticator`] when it shows no new code.
+    pub(super) async fn owner_proof(&self) -> Result<ReenteredProof, DemoError> {
+        let mut owner = self.owner().await?;
+        let link = owner
+            .authenticator
+            .clone()
+            .or_else(|| self.demo.owner_authenticator.clone())
+            .ok_or(DemoError::SignIn(
+                "needs the owner's authenticator: set DEMO_OWNER_AUTHENTICATOR",
+            ))?;
+        let code = owner::fresh_code(&mut owner, &link).await?;
+        Ok(ReenteredProof::Password {
+            password: Secret::new(catalog::PASSWORD),
+            code: Some(code.expose().to_owned()),
+        })
     }
 
     /// The link of the authenticator app the owner set up as this run
