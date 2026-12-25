@@ -34,6 +34,16 @@ ignore = [
     # comes through k8s-openapi and other libraries, and no release of them
     # has moved off it yet.
     "RUSTSEC-2026-0543",
+    # kube-client 1: its `openssl-tls` connector also trusts OpenSSL's
+    # default certificates. We build kube with `rustls-tls` only, so that
+    # connector is not compiled. The fix is in kube 4.2.1 and 5.2; revisit
+    # when the cluster client moves to one of them.
+    "RUSTSEC-2026-0600",
+    # curve25519-dalek 4: wrong results on its AVX-512 backend, which 4.x
+    # builds only with a nightly compiler. We build with the stable
+    # toolchain pinned in rust-toolchain.toml. ed25519-dalek 2 still needs
+    # 4.x; revisit when a release on 5.1 ships.
+    "RUSTSEC-2026-0620",
 ]
 
 [licenses]

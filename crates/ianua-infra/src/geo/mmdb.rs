@@ -39,14 +39,14 @@ impl MmdbGeolocator {
     /// Whether this database cannot hold `address` at all: an IPv6
     /// address asked of a database of IPv4 addresses only.
     fn cannot_hold(&self, address: IpAddr) -> bool {
-        address.is_ipv6() && self.reader.metadata.ip_version == 4
+        address.is_ipv6() && self.reader.metadata().ip_version == 4
     }
 }
 
 impl std::fmt::Debug for MmdbGeolocator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MmdbGeolocator")
-            .field("database", &self.reader.metadata.database_type)
+            .field("database", &self.reader.metadata().database_type)
             .finish_non_exhaustive()
     }
 }
